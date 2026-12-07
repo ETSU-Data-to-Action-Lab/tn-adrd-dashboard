@@ -1,0 +1,32 @@
+# CRHR dashboard branding — pilot palette for the ADRD dashboard.
+meta:
+  name: Center for Rural Health and Research, East Tennessee State University
+
+color:
+  palette:
+    # Institutional identity
+    etsu-blue: "#00053E"
+    etsu-gold: "#FFC72C"
+
+    # Analytical colors (assign meaning separately in each dashboard)
+    steel-blue: "#315B85"
+    muted-steel-blue: "#9BB5CC"
+    medium-steel-blue: "#6F90B0"
+    sandstone: "#B5A28A"
+    terracotta: "#C46D50"
+    petrol-blue: "#316C80"
+    muted-olive: "#929C79"
+    dusty-violet: "#9383A8"
+
+    # Supporting interface colors
+    slate: "#334155"
+    muted: "#64748B"
+    surface: "#F4F6F8"
+    border: "#DCE3EA"
+    unavailable: "#E5E7EB"
+    white: "#FFFFFF"
+
+  primary: etsu-blue
+  secondary: slate
+  foreground: slate
+  background: white
