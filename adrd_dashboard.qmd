@@ -1,0 +1,1721 @@
+---
+title: "Tennessee ADRD | Healthcare Utilization"
+author: "CRHR · ETSU"
+output-file: index.html
+format:
+  dashboard:
+    theme: [flatly, brand, crhr.scss]
+    scrolling: true
+    include-in-header:
+      text: |
+        <style>
+          /* Only the County & Demographics control grid. */
+          #adrd-filters {
+            display: grid;
+            grid-template-columns: repeat(5, minmax(0, 1fr));
+            gap: 14px 20px;
+            align-items: start;
+            width: 100%;
+            padding: 4px 2px 6px;
+          }
+          #adrd-filters .adrd-filter-control { min-width: 0; }
+          #adrd-filters form {
+            display: flex !important;
+            flex-direction: column !important;
+            align-items: stretch !important;
+            gap: 6px !important;
+            margin: 0 !important;
+            width: 100% !important;
+            max-width: none !important;
+          }
+          #adrd-filters label {
+            display: block !important;
+            width: 100% !important;
+            margin: 0 !important;
+            font-size: 12px !important;
+            font-weight: 600 !important;
+            line-height: 1.35 !important;
+            color: #344054;
+          }
+          #adrd-filters select {
+            display: block !important;
+            width: 100% !important;
+            min-width: 0 !important;
+            max-width: 100% !important;
+            box-sizing: border-box !important;
+            min-height: 36px;
+            padding: 5px 10px;
+            font-size: 13px !important;
+            border-radius: 5px;
+          }
+          @media (max-width: 1050px) {
+            #adrd-filters { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+          }
+          @media (max-width: 600px) {
+            #adrd-filters { grid-template-columns: minmax(0, 1fr); gap: 11px; }
+          }
+          /* County ranking pagination: local controls, no page-wide filtering. */
+          .adrd-rank-pager {
+            display:flex; align-items:center; justify-content:space-between;
+            flex-wrap:wrap; gap:8px 12px; padding:8px 10px 4px;
+            border-top:1px solid var(--crhr-border,#e1e5e9);
+            font:12px/1.5 system-ui,sans-serif; color:#566477;
+          }
+          .adrd-rank-nav {display:flex;align-items:center;gap:6px;}
+          .adrd-rank-nav button, .adrd-rank-nav select {
+            border:1px solid var(--crhr-border,#dce3e8); border-radius:4px;
+            background:var(--bs-body-bg,#fff); color:#344054;
+            font:12px system-ui,sans-serif; min-height:30px; padding:4px 9px;
+          }
+          .adrd-rank-nav button {cursor:pointer;min-width:32px;font-size:16px;}
+          .adrd-rank-nav button:hover:not(:disabled) {background:var(--crhr-surface,#f2f5f7);}
+          .adrd-rank-nav button:disabled {opacity:.45;cursor:default;}
+          .adrd-rank-nav button:focus-visible, .adrd-rank-nav select:focus-visible {
+            outline:2px solid var(--crhr-steel-blue,#315b85);outline-offset:2px;
+          }
+          .adrd-rank-note {padding:2px 10px 6px;color:#566477;font:11px/1.5 system-ui,sans-serif;}
+          /* Anchor the county map to the top of its card even if the paired
+             comparison chart changes height after a selection. */
+          .card:has(#adrd-county-map) .card-body:has(#adrd-county-map),
+          .card:has(#adrd-county-map) .cell-output-display:has(#adrd-county-map) {
+            justify-content: flex-start !important;
+          }
+          /* Align short availability content at the top of its card. */
+          #adrd-availability { width: 100%; margin: 0; }
+          /* HTML tooltips for the two Observable Plot bar charts.
+             Using HTML avoids multiline SVG tspan positioning problems. */
+          .adrd-bar-tooltip {
+            position: absolute;
+            z-index: 30;
+            display: none;
+            pointer-events: none;
+            box-sizing: border-box;
+            width: max-content;
+            max-width: min(310px, calc(100% - 16px));
+            padding: 9px 12px;
+            border-radius: 5px;
+            color: white;
+            background: rgba(32, 49, 64, 0.97);
+            box-shadow: 0 3px 12px rgba(0, 0, 0, 0.2);
+            font: 12px/1.5 system-ui, sans-serif;
+            white-space: pre-line;
+          }
+          /* Statewide page only: independent controls, summary and charts. */
+          /* Keep the Quarto card in the DOM for OJS, but remove its visual frame. */
+          .card:has(#sw-dashboard) {border:0!important;box-shadow:none!important;background:transparent!important;overflow:visible!important;}
+          .card:has(#sw-dashboard) > .card-header {display:none!important;}
+          .card:has(#sw-dashboard) .card-body:has(#sw-dashboard) {padding:0!important;background:transparent!important;overflow:visible!important;}
+          #sw-dashboard {display:grid;gap:14px;width:100%;min-width:0;}
+          /* Compact first-visit context and accessible metric definitions. */
+          #sw-dashboard .sw-intro {padding:6px 3px 8px;min-width:0;}
+          #sw-dashboard .sw-intro h2 {font-size:clamp(20px,1.7vw,26px);line-height:1.25;font-weight:600;color:var(--crhr-navy);margin:0 0 7px;}
+          #sw-dashboard .sw-intro p {font-size:14px;line-height:1.5;color:var(--crhr-slate);margin:0 0 7px;}
+          #sw-dashboard .sw-intro .sw-intro-meta {display:flex;align-items:center;flex-wrap:wrap;gap:6px 18px;margin:9px 0 7px;font-size:12px;color:var(--crhr-navy);font-weight:600;}
+          #sw-dashboard .sw-intro .sw-intro-meta span {border-left:2px solid var(--crhr-muted-steel-blue);padding-left:8px;}
+          #sw-dashboard .sw-intro .sw-intro-source {font-size:12px;color:var(--crhr-muted);margin:0;}
+          #sw-dashboard .sw-kpis > div {position:relative;}
+          #sw-dashboard .sw-kpi-heading {display:flex;align-items:center;gap:7px;flex-wrap:wrap;}
+          #sw-dashboard .sw-kpi-info {display:inline-flex;}
+          #sw-dashboard .sw-kpi-info summary {list-style:none;display:inline-flex;align-items:center;justify-content:center;width:19px;height:19px;box-sizing:border-box;border:1px solid var(--crhr-muted);border-radius:50%;color:var(--crhr-muted);font:600 12px/1 system-ui,sans-serif;cursor:pointer;user-select:none;}
+          #sw-dashboard .sw-kpi-info summary::-webkit-details-marker {display:none;}
+          #sw-dashboard .sw-kpi-info summary::marker {content:"";}
+          #sw-dashboard .sw-kpi-info summary:hover, #sw-dashboard .sw-kpi-info[open] summary {color:var(--crhr-navy);border-color:var(--crhr-steel-blue);background:var(--crhr-white);}
+          #sw-dashboard .sw-kpi-info summary:focus-visible {outline:2px solid var(--crhr-steel-blue);outline-offset:3px;}
+          #sw-dashboard .sw-kpi-info .sw-kpi-definition {position:absolute;z-index:40;top:42px;left:12px;right:12px;max-width:360px;margin:0;padding:10px 12px;border-radius:5px;background:rgba(32,49,64,.97);color:#fff;box-shadow:0 3px 12px rgba(0,0,0,.2);font:12px/1.5 system-ui,sans-serif;overflow-wrap:anywhere;}
+          #sw-dashboard .sw-card {border:1px solid var(--crhr-border);border-radius:6px;min-width:0;overflow:visible;background:var(--bs-body-bg,#fff);}
+          #sw-dashboard .sw-card-title {font-size:14px;font-weight:500;padding:10px 14px;margin:0;border-bottom:1px solid var(--crhr-border);background:var(--crhr-surface);color:var(--crhr-navy);border-radius:5px 5px 0 0;}
+          #sw-dashboard .sw-card-body {padding:12px;min-width:0;}
+          #sw-dashboard .sw-chart-row {display:grid;grid-template-columns:minmax(0,2fr) minmax(0,3fr);gap:14px;align-items:stretch;}
+          #sw-dashboard .sw-control {display:flex;flex-direction:column;gap:6px;min-width:0;}
+          @media(max-width:800px) {#sw-dashboard .sw-chart-row {grid-template-columns:minmax(0,1fr);}}
+
+          #sw-filters {display:grid;grid-template-columns:minmax(0,1.35fr) minmax(0,.7fr) minmax(0,.7fr) minmax(0,1.5fr) minmax(0,1.15fr) minmax(0,1fr);gap:12px 18px;width:100%;padding:4px 2px 6px;}
+          #sw-filters > div {min-width:0;}
+          #sw-filters form, .sw-breakdown-head form {display:flex!important;flex-direction:column!important;align-items:stretch!important;gap:6px!important;margin:0!important;width:100%!important;max-width:none!important;}
+          #sw-filters label, .sw-breakdown-head label {display:block!important;width:100%!important;margin:0!important;font-size:12px!important;font-weight:600!important;color:#344054;}
+          #sw-filters select, .sw-breakdown-head select {display:block!important;width:100%!important;max-width:100%!important;min-width:0!important;box-sizing:border-box!important;min-height:36px;padding:5px 10px;font-size:13px!important;border-radius:5px;}
+          .sw-kpis {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;}
+          .sw-kpis > div {display:flex;flex-direction:column;gap:4px;padding:12px 15px;background:var(--crhr-surface);border:1px solid var(--crhr-border);border-radius:5px;}
+          .sw-kpis span {font-size:12px;color:#344054;font-weight:600;}
+          .sw-kpis strong {font-size:27px;line-height:1.2;color:var(--crhr-navy);font-weight:600;font-variant-numeric:tabular-nums;}
+          .sw-kpis small, .sw-note {font-size:12px;line-height:1.5;color:#566477;margin:5px 0;}
+          .sw-legend {display:flex;gap:14px;align-items:center;padding:3px 5px 5px;font:12px system-ui,sans-serif;}
+          .sw-legend span {display:inline-flex;gap:5px;align-items:center;}
+          .sw-legend i {display:inline-block;width:11px;height:11px;}
+          .sw-selected h4 {font-size:15px;margin:6px 5px 9px;color:#344054;}
+          .sw-breakdown-head {display:grid;grid-template-columns:minmax(160px,250px) 1fr;gap:14px;align-items:end;margin:0 5px 8px;}
+          .sw-details {display:grid;grid-template-columns:repeat(auto-fit,minmax(270px,1fr));gap:12px 24px;align-items:start;font:13px system-ui,sans-serif;}
+          .sw-details p {margin:0 0 6px;}
+          #sw-dashboard .sw-chart-row > .sw-card {display:flex;flex-direction:column;}
+          #sw-dashboard .sw-chart-row > .sw-card > .sw-card-body {flex:1;}
+          #sw-dashboard .sw-selected-details {border-top:1px solid #e0e5e9;margin:12px 4px 0;padding-top:12px;}
+          #sw-dashboard .sw-selected-details h4 {font-size:13px;font-weight:600;margin:0 0 9px;}
+          #sw-dashboard .sw-table-wrap {overflow-x:auto;}
+          #sw-dashboard .sw-count-table {width:100%;font-size:12px;font-variant-numeric:tabular-nums;border-collapse:collapse;}
+          #sw-dashboard .sw-count-table th, #sw-dashboard .sw-count-table td {padding:7px 5px;border-bottom:1px solid #e3e7eb;text-align:right;white-space:nowrap;}
+          #sw-dashboard .sw-count-table th:first-child, #sw-dashboard .sw-count-table td:first-child {text-align:left;}
+          #sw-dashboard .sw-count-table th {font-size:11px;font-weight:600;color:#344054;}
+          #sw-dashboard .sw-service-grid {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:9px;position:relative;margin:7px 0 10px;}
+          #sw-dashboard .sw-service-tile {display:flex;flex-direction:column;gap:6px;text-align:left;min-width:0;padding:9px 10px;border:1px solid #dce3e8;border-radius:5px;background:#fff;color:#344054;cursor:pointer;font:12px system-ui,sans-serif;}
+          #sw-dashboard .sw-service-tile:hover {border-color:#8bbad4;background:#f7fafc;}
+          #sw-dashboard .sw-service-tile[aria-pressed="true"] {border-color:#75a9bd;background:#e7f0f4;}
+          #sw-dashboard .sw-service-tile:focus-visible {outline:2px solid #087f98;outline-offset:2px;}
+          #sw-dashboard .sw-service-name {font-weight:600;line-height:1.3;min-height:2.6em;display:flex;align-items:center;}
+          #sw-dashboard .sw-mini-row {display:grid;grid-template-columns:minmax(0,1fr) 72px;gap:6px;align-items:center;min-height:21px;}
+          #sw-dashboard .sw-mini-track {display:block;height:13px;background:rgba(130,150,165,.10);border-radius:2px;overflow:hidden;}
+          #sw-dashboard .sw-mini-bar {display:block;height:100%;border-radius:2px;}
+          #sw-dashboard .sw-mini-value {text-align:right;font-size:11px;font-variant-numeric:tabular-nums;white-space:nowrap;}
+          #sw-dashboard .sw-mini-unavailable {color:#64748b;}
+          @media(max-width:1150px) {#sw-dashboard .sw-service-grid {grid-template-columns:repeat(2,minmax(0,1fr));}}
+          @media(max-width:500px) {#sw-dashboard .sw-service-grid {grid-template-columns:minmax(0,1fr);}}
+          @media(max-width:1250px) {#sw-filters {grid-template-columns:repeat(3,minmax(0,1fr));}}
+          @media(max-width:650px) {#sw-filters,.sw-kpis,.sw-breakdown-head {grid-template-columns:1fr;}}
+          /* Regional page: one independent OJS block, scoped layout. */
+          .card:has(#rg-dashboard) {border:0!important;box-shadow:none!important;background:transparent!important;overflow:visible!important;}
+          .card:has(#rg-dashboard) > .card-header {display:none!important;}
+          .card:has(#rg-dashboard) .card-body:has(#rg-dashboard) {padding:0!important;background:transparent!important;overflow:visible!important;}
+          #rg-dashboard {display:grid;gap:14px;width:100%;min-width:0;}
+          #rg-dashboard .rg-intro {font-size:14px;color:var(--crhr-slate);padding:3px 2px;}
+          #rg-dashboard .rg-card {border:1px solid var(--crhr-border);border-radius:6px;min-width:0;background:var(--bs-body-bg,#fff);}
+          #rg-dashboard .rg-card h3 {font-size:14px;font-weight:500;padding:10px 14px;margin:0;border-bottom:1px solid var(--crhr-border);background:var(--crhr-surface);color:var(--crhr-navy);border-radius:5px 5px 0 0;}
+          #rg-dashboard .rg-body {padding:12px 14px;min-width:0;}
+          /* Keep paired panel headers and bottoms aligned. Only the map needs
+             vertical centering, because Tennessee is much wider than tall. */
+          #rg-dashboard .rg-row > .rg-card {display:flex;flex-direction:column;}
+          #rg-dashboard .rg-row > .rg-card > .rg-body {flex:1;display:flex;flex-direction:column;}
+          #rg-dashboard .rg-chart {width:100%;min-width:0;}
+          #rg-dashboard .rg-map-body {justify-content:center;}
+          #rg-dashboard .rg-chart:not(.rg-map-chart) {flex:1;display:flex;flex-direction:column;}
+          #rg-dashboard .rg-chart:not(.rg-map-chart) > .rg-note {margin-top:auto;padding-top:8px;}
+          #rg-dashboard .rg-chart svg {flex:none;}
+          /* Do not create an independently scrolling output area for this page. */
+          .card:has(#rg-dashboard) .cell:has(#rg-dashboard),
+          .card:has(#rg-dashboard) .cell-output:has(#rg-dashboard),
+          .card:has(#rg-dashboard) .cell-output-display:has(#rg-dashboard),
+          .card:has(#rg-dashboard) .observablehq:has(#rg-dashboard) {max-height:none!important;height:auto!important;overflow:visible!important;}
+          #rg-dashboard .rg-row {display:grid;grid-template-columns:minmax(0,55fr) minmax(0,45fr);gap:14px;align-items:stretch;}
+          #rg-dashboard .rg-filters {display:grid;grid-template-columns:1.3fr 1.15fr .7fr .7fr 1.4fr 1.15fr;gap:12px 18px;padding:4px 2px 6px;}
+          #rg-dashboard .rg-control {display:flex;flex-direction:column;gap:6px;min-width:0;}
+          #rg-dashboard .rg-control label {font-size:12px;font-weight:600;color:#344054;}
+          #rg-dashboard .rg-control select {width:100%;min-width:0;max-width:100%;min-height:36px;padding:5px 10px;font-size:13px;border-radius:5px;}
+          #rg-dashboard .rg-legend {display:flex;align-items:center;flex-wrap:wrap;gap:8px 14px;font:12px system-ui,sans-serif;padding:4px 5px 6px;}
+          #rg-dashboard .rg-legend span {display:inline-flex;align-items:center;gap:5px;}
+          #rg-dashboard .rg-legend i {width:11px;height:11px;display:inline-block;}
+          #rg-dashboard .rg-gradient {width:145px;height:11px;border-radius:3px;}
+          #rg-dashboard .rg-note {font-size:12px;line-height:1.5;color:#566477;margin:8px 4px 2px;}
+          @media(max-width:1250px){#rg-dashboard .rg-filters{grid-template-columns:repeat(3,minmax(0,1fr));}}
+          @media(max-width:800px){#rg-dashboard .rg-row{grid-template-columns:1fr;} }
+          @media(max-width:650px){#rg-dashboard .rg-filters{grid-template-columns:1fr;}}
+        </style>
+execute:
+  echo: false
+  warning: false
+  message: false
+---
+
+```{r}
+library(tidyverse)
+
+# Run this file from the same project root as data/processed/.
+adrd <- readRDS("data/processed/adrd_prevalence_utilization.rds")
+
+# Independent statewide data export: published statewide totals and rurality strata.
+sw_rows <- adrd |>
+  filter(region == "All", county == "All",
+         adrd_status %in% c("No ADRD", "ADRD")) |>
+  select(sex, age, race, dual_status, rurality, adrd_status, person_years,
+         er_visits, stach_stays, hha_claims, hha_visits, irf_stays,
+         snf_stays, hospice_stays, hospice_days, palliative_claims)
+# Regional page: exact published geographic strata, including ADRD aggregate
+# rows for the population composition chart. No counts are reconstructed.
+rg_rows <- adrd |>
+  filter(county == "All", region != "Unknown",
+         rurality %in% c("All", "Metro", "Nonmetro", "Small Rural"),
+         adrd_status %in% c("All", "No ADRD", "ADRD")) |>
+  select(region, rurality, sex, age, race, dual_status, adrd_status,
+         person_years, er_visits, stach_stays, hha_claims, hha_visits,
+         irf_stays, snf_stays, hospice_stays, hospice_days, palliative_claims)
+rg_county_lookup <- readRDS("data/processed/county_lookup.rds") |>
+  select(county_fips, region, rurality)
+rg_geojson_text <- paste(readLines("data/processed/tn_regions_2024.geojson",
+                                  warn = FALSE, encoding = "UTF-8"), collapse = "\n")
+ojs_define(sw_data = sw_rows, rg_data = rg_rows, rg_lookup = rg_county_lookup,
+           rg_geojson = rg_geojson_text)
+
+```
+
+# Statewide Overview
+
+## Row {.flow}
+
+```{ojs}
+//| title: "Statewide utilization"
+//| fill: false
+//| padding: 8px
+{
+const swData = transpose(sw_data)
+
+const swRaces = ["All", ...Array.from(new Set(swData.map(d => d.race).filter(d => typeof d === "string" && d !== "All"))).sort()]
+const swMetrics = [
+  ["ER visits", "er_visits"],
+  ["Short-term hospital stays", "stach_stays"],
+  ["Home health claims", "hha_claims"],
+  ["Home health visits", "hha_visits"],
+  ["Inpatient rehabilitation stays", "irf_stays"],
+  ["Skilled nursing facility stays", "snf_stays"],
+  ["Hospice stays", "hospice_stays"],
+  ["Hospice days", "hospice_days"],
+  ["Palliative care claims", "palliative_claims"]
+]
+const swStatuses = ["No ADRD", "ADRD"]
+// Dashboard-specific category mapping from the shared CRHR palette.
+const swThemeColor = name => getComputedStyle(document.documentElement)
+  .getPropertyValue(`--crhr-${name}`).trim();
+const swColors = ({ "No ADRD": swThemeColor("sandstone"), "ADRD": swThemeColor("steel-blue") })
+const swDimensions = [
+  {field: "age", label: "Age", values: ["< 65", "65-74", "75-84", "85+"]},
+  {field: "sex", label: "Sex", values: ["Female", "Male"]},
+  {field: "race", label: "Race / ethnicity", values: swRaces.filter(d => d !== "All")},
+  {field: "dual_status", label: "Dual-eligibility status", values: ["Full dual", "Non-dual", "Partial dual"]},
+  {field: "rurality", label: "Rurality", values: ["Metro", "Nonmetro", "Small Rural"]}
+]
+const swHas = x => typeof x === "number" && Number.isFinite(x)
+const swFmtCount = x => swHas(x) ? d3.format(",.0f")(x) : "Unavailable"
+const swFmtRate = x => swHas(x) ? d3.format(",.1f")(x) : "Unavailable"
+const swFmtPY = x => swHas(x) ? d3.format(",.1f")(x) : "Unavailable"
+const swFmtRatio = x => swHas(x) ? `${x.toFixed(2)}×` : "Unavailable"
+const swIndex = new Map(swData.map(d => [JSON.stringify([d.age, d.sex, d.race, d.dual_status, d.rurality, d.adrd_status]), d]))
+const swLookup = (filters, status) => swIndex.get(JSON.stringify([filters.age, filters.sex, filters.race, filters.dual_status, filters.rurality, status]))
+const swMeasure = (row, field, status, group) => {
+  const events = row?.[field] ?? null;
+  const py = row?.person_years ?? null;
+  return {group, status, events, py, exists: row !== undefined,
+          rate: swHas(events) && swHas(py) && py > 0 ? events / py * 1000 : null};
+}
+
+const swBarChart = (rows, groups, options = {}) => {
+  const {width = 760, left = 195, groupHeight = 42, highlight = null,
+    metric = null, directLabels = false, statusLabels = false, compact = false} = options;
+  const root = d3.create("div").style("position", "relative").style("width", "100%");
+  const height = (compact ? 0 : 36) + groups.length * groupHeight + 48;
+  const margin = {top: 14, right: directLabels ? 78 : 28, bottom: 48, left};
+  const available = rows.filter(d => swHas(d.rate));
+  const maxRate = d3.max(available, d => d.rate) || 1;
+  const x = d3.scaleLinear().domain([0, maxRate * 1.08]).nice()
+    .range([margin.left, width - margin.right]);
+  const y = d3.scaleBand().domain(groups).range([margin.top, height - margin.bottom]).paddingInner(0.22);
+  const inner = d3.scaleBand().domain(swStatuses).range([0, y.bandwidth()]).padding(0.12);
+  const svg = root.append("svg").attr("viewBox", `0 0 ${width} ${height}`)
+    .attr("role", "img").attr("aria-label", "Utilization rates by ADRD status")
+    .style("width", "100%").style("height", "auto").style("display", "block")
+    .style("font", "11px system-ui, sans-serif");
+  if (groups.includes(highlight)) {
+    svg.append("rect").attr("x", margin.left).attr("y", y(highlight) - 3)
+      .attr("width", width - margin.right - margin.left)
+      .attr("height", y.bandwidth() + 6).attr("fill", "#e7f0f4");
+  }
+  const axis = svg.append("g").attr("transform", `translate(0,${height - margin.bottom})`)
+    .call(d3.axisBottom(x).ticks(6).tickFormat(d3.format(",~g")).tickSize(-(height - margin.top - margin.bottom)));
+  axis.selectAll(".tick line").attr("stroke", "#e1e5e9");
+  axis.selectAll(".tick text").attr("dy", "1.3em");
+  axis.select(".domain").attr("stroke", "#8895a1");
+  if (statusLabels) {
+    svg.selectAll("text.sw-status").data(rows).join("text")
+      .attr("x", margin.left - 8).attr("y", d => y(d.group) + inner(d.status) + inner.bandwidth()/2)
+      .attr("text-anchor", "end").attr("dy", "0.35em").attr("fill", "#344054").text(d => d.status);
+  } else {
+    svg.append("g").attr("transform", `translate(${margin.left},0)`)
+      .call(d3.axisLeft(y).tickSize(0).tickPadding(9)).call(g => g.select(".domain").remove());
+  }
+  svg.append("text").attr("x", width - margin.right).attr("y", height - 5)
+    .attr("text-anchor", "end").attr("fill", "#344054").text("Units per 1,000 person-years");
+  const tip = root.append("div").attr("class", "adrd-bar-tooltip").attr("role", "tooltip");
+  const text = d => `${d.group} · ${d.status}\n${metric || d.group}: ${swFmtRate(d.rate)} per 1,000 person-years\nPerson-years: ${swFmtPY(d.py)}\nCount / units: ${swFmtCount(d.events)}`;
+  const place = event => {
+    const b = root.node().getBoundingClientRect();
+    const w = tip.node().offsetWidth, h = tip.node().offsetHeight;
+    const px = event.clientX - b.left, py = event.clientY - b.top;
+    const above = py - h - 12;
+    tip.style("left", `${Math.max(6, Math.min(px + 14, b.width - w - 6))}px`)
+      .style("top", `${Math.max(6, Math.min(above >= 6 ? above : py + 12, b.height - h - 6))}px`);
+  };
+  const show = (event, d) => { tip.text(text(d)).style("display", "block"); place(event); };
+  svg.selectAll("rect.sw-bar").data(available).join("rect").attr("class", "sw-bar")
+    .attr("x", x(0)).attr("y", d => y(d.group) + inner(d.status))
+    .attr("width", d => Math.max(0, x(d.rate) - x(0)))
+    .attr("height", inner.bandwidth()).attr("fill", d => swColors[d.status]);
+  // Give every published bar a hover target, including true zero rates.
+  // No hit targets on unavailable rows; they are explicitly labelled below.
+  svg.selectAll("rect.sw-hit").data(available).join("rect").attr("class", "sw-hit")
+    .attr("x", x(0)).attr("y", d => y(d.group) + inner(d.status))
+    .attr("width", d => Math.max(8, x(d.rate) - x(0)))
+    .attr("height", inner.bandwidth()).attr("fill", "transparent").attr("pointer-events", "all")
+    .on("pointerenter", show).on("pointermove", place)
+    .on("pointerleave", () => tip.style("display", "none"));
+  if (directLabels) {
+    svg.selectAll("text.sw-value").data(available).join("text").attr("class", "sw-value")
+      .attr("x", d => x(d.rate) + 5).attr("y", d => y(d.group) + inner(d.status) + inner.bandwidth()/2)
+      .attr("dy", "0.35em").attr("fill", "#344054").attr("pointer-events", "none").text(d => swFmtRate(d.rate));
+  } else {
+    svg.selectAll("text.sw-zero").data(available.filter(d => d.rate === 0)).join("text")
+      .attr("x", x(0) + 5).attr("y", d => y(d.group) + inner(d.status) + inner.bandwidth()/2)
+      .attr("dy", "0.35em").attr("fill", "#344054").attr("pointer-events", "none").text("0");
+  }
+  svg.selectAll("text.sw-unavailable").data(rows.filter(d => !swHas(d.rate))).join("text")
+    .attr("class", "sw-unavailable").attr("x", x(0) + 5)
+    .attr("y", d => y(d.group) + inner(d.status) + inner.bandwidth()/2)
+    .attr("dy", "0.35em").attr("fill", "#64748b").text("Unavailable");
+  const legend = html`<div class="sw-legend"><span><i style="background:var(--crhr-sandstone)"></i>No ADRD</span><span><i style="background:var(--crhr-steel-blue)"></i>ADRD</span></div>`;
+  if (!statusLabels) root.node().prepend(legend);
+  return root.node();
+};
+
+const swServiceTiles = (rows, chosen, onSelect) => {
+  const wrap = html`<div></div>`;
+  wrap.append(html`<div class="sw-legend"><span><i style="background:var(--crhr-sandstone)"></i>No ADRD</span><span><i style="background:var(--crhr-steel-blue)"></i>ADRD</span></div>`);
+  const grid = html`<div class="sw-service-grid"></div>`;
+  wrap.append(grid);
+  const tip = html`<div class="adrd-bar-tooltip" role="tooltip"></div>`;
+  grid.append(tip);
+  function place(event) {
+    const b = grid.getBoundingClientRect();
+    const w = tip.offsetWidth, h = tip.offsetHeight;
+    const px = event.clientX - b.left, py = event.clientY - b.top;
+    tip.style.left = `${Math.max(6, Math.min(px + 14, b.width - w - 6))}px`;
+    tip.style.top = `${Math.max(6, Math.min(py - h - 12 >= 6 ? py - h - 12 : py + 12, b.height - h - 6))}px`;
+  }
+  for (const [service] of swMetrics) {
+    const pair = rows.filter(d => d.group === service);
+    // Both bars start at zero and use a common scale within this tile only.
+    const maxRate = d3.max(pair.filter(d => swHas(d.rate)), d => d.rate) || 1;
+    const tile = html`<button type="button" class="sw-service-tile" aria-pressed="${service === chosen}"><span class="sw-service-name">${service}</span></button>`;
+    tile.setAttribute("aria-label", `${service}. ${pair.map(d => `${d.status}: ${swFmtRate(d.rate)}`).join("; ")}. Select measure.`);
+    for (const d of pair) {
+      const row = html`<span class="sw-mini-row"><span class="sw-mini-track"><span class="sw-mini-bar"></span></span><span class="sw-mini-value">${swFmtRate(d.rate)}</span></span>`;
+      const track = row.querySelector(".sw-mini-track");
+      const bar = row.querySelector(".sw-mini-bar");
+      if (swHas(d.rate)) {
+        bar.style.width = `${100 * d.rate / maxRate}%`;
+        bar.style.background = swColors[d.status];
+      } else {
+        track.style.visibility = "hidden";
+        row.querySelector(".sw-mini-value").classList.add("sw-mini-unavailable");
+      }
+      row.addEventListener("pointerenter", event => {
+        tip.textContent = `${service} · ${d.status}\nRate: ${swFmtRate(d.rate)}${swHas(d.rate) ? " per 1,000 person-years" : ""}\nPerson-years: ${swFmtPY(d.py)}\nCount / units: ${swFmtCount(d.events)}`;
+        tip.style.display = "block";
+        place(event);
+      });
+      row.addEventListener("pointermove", place);
+      row.addEventListener("pointerleave", () => {tip.style.display = "none";});
+      tile.append(row);
+    }
+    tile.addEventListener("click", () => onSelect(service));
+    grid.append(tile);
+  }
+  wrap.append(html`<p class="sw-note"><strong>Rates per 1,000 person-years.</strong> Each service has its own scale, so compare bar lengths only within a service. Click a service to select it. Shading indicates the selected measure.</p>`);
+  return wrap;
+};
+
+  // Native selects, one DOM tree, one render function; no viewof cells needed.
+  const root = html`<div id="sw-dashboard"></div>`;
+  function card(title, parent = root) {
+    const section = html`<section class="sw-card"><h3 class="sw-card-title">${title}</h3><div class="sw-card-body"></div></section>`;
+    parent.append(section);
+    return section.querySelector(".sw-card-body");
+  }
+  function control(label, values, initial, parent) {
+    const wrapper = html`<div class="sw-control"></div>`;
+    const lab = document.createElement("label");
+    const select = document.createElement("select");
+    select.id = "sw-choice-" + label.toLowerCase().replace(/[^a-z]+/g,"-");
+    lab.htmlFor = select.id;
+    lab.textContent = label;
+    for (const value of values) {
+      const opt = document.createElement("option");
+      opt.value = value; opt.textContent = value; select.append(opt);
+    }
+    select.value = initial;
+    wrapper.append(lab, select); parent.append(wrapper);
+    return select;
+  }
+  root.append(html`<section class="sw-intro" aria-labelledby="sw-intro-heading">
+    <h2 id="sw-intro-heading">Alzheimer’s disease and related dementias in Tennessee</h2>
+    <p>Healthcare utilization among Medicare beneficiaries with and without Alzheimer’s disease and related dementias (ADRD), by demographic group, rurality and Tennessee county.</p>
+    <div class="sw-intro-meta"><span>2024 data</span><span>Medicare fee-for-service</span><span>95 Tennessee counties</span></div>
+    <p class="sw-intro-source">Population: Medicare beneficiaries with at least 11 months of enrollment in both Medicare Parts A and B (fee-for-service) in 2024.</p>
+    <p class="sw-intro-source">Data source: ATI Advisory analysis of Medicare claims and enrollment data for the Tennessee Department of Health.</p>
+  </section>`);
+  const filterBody = card("Explore statewide utilization · filters");
+  const filters = html`<div id="sw-filters"></div>`;
+  filterBody.append(filters);
+  const metricChoice = control("Utilization measure", swMetrics.map(d => d[0]), "ER visits", filters);
+  const demoChoices = Object.fromEntries(swDimensions.map(d => [d.field, control(d.label, ["All", ...d.values], "All", filters)]));
+  const summary = card("Selected population · summary");
+  const chartRow = html`<div class="sw-chart-row"></div>`;
+  root.append(chartRow);
+  const selected = card("Selected utilization measure · ADRD vs No ADRD", chartRow);
+  const services = card("Utilization across services · ADRD vs No ADRD", chartRow);
+  const demoBody = card("Utilization by population group");
+  const demoHead = html`<div class="sw-breakdown-head"><div></div><p class="sw-note"></p></div>`;
+  demoBody.append(demoHead);
+  const breakdownChoice = control("Break down by", swDimensions.map(d => d.label), "Age", demoHead.firstElementChild);
+  const demoChart = html`<div></div>`;
+  demoBody.append(demoChart);
+
+  // Native details/summary keeps definitions accessible by mouse, touch and keyboard.
+  function kpiHeading(label, definition) {
+    return html`<div class="sw-kpi-heading"><span>${label}</span><details class="sw-kpi-info"><summary aria-label=${"About " + label}>i</summary><p class="sw-kpi-definition">${definition}</p></details></div>`;
+  }
+  root.addEventListener("click", event => {
+    for (const detail of root.querySelectorAll(".sw-kpi-info[open]")) {
+      if (!detail.contains(event.target)) detail.open = false;
+    }
+  });
+  root.addEventListener("keydown", event => {
+    if (event.key !== "Escape") return;
+    for (const detail of root.querySelectorAll(".sw-kpi-info[open]")) {
+      detail.open = false;
+      if (detail.contains(document.activeElement)) detail.querySelector("summary").focus();
+    }
+  });
+
+  function update() {
+    const swMetricChoice = metricChoice.value;
+    const swFilters = Object.fromEntries(Object.entries(demoChoices).map(([k, v]) => [k, v.value]));
+    const swField = Object.fromEntries(swMetrics)[swMetricChoice];
+    const swSelected = swStatuses.map(status => swMeasure(swLookup(swFilters, status), swField, status, swMetricChoice));
+    const swAllServices = swMetrics.flatMap(([service, field]) => swStatuses.map(status => swMeasure(swLookup(swFilters, status), field, status, service)));
+    const swBreakdownDimension = swDimensions.find(d => d.label === breakdownChoice.value);
+    const swBreakdown = swBreakdownDimension.values.flatMap(group => swStatuses.map(status => swMeasure(swLookup({...swFilters, [swBreakdownDimension.field]: group}, status), swField, status, group)));
+    const swRatio = swHas(swSelected[0].rate) && swSelected[0].rate > 0 && swHas(swSelected[1].rate) ? swSelected[1].rate / swSelected[0].rate : null;
+    const swRatioNote = swHas(swRatio)
+      ? `${swRatio.toFixed(2)} times the rate among beneficiaries without ADRD (unadjusted).`
+      : swSelected[0].rate === 0
+        ? "Unadjusted ratio undefined: the rate without ADRD is zero."
+        : "Unadjusted ratio unavailable: one or both rates are unavailable.";
+    const adrd = swSelected[1];
+    summary.replaceChildren(html`<div class="sw-kpis">
+      <div>${kpiHeading("ADRD person-years", "The total observation time contributed by beneficiaries with ADRD, expressed in years. Person-years account for how long each person was observed and are not necessarily the number of individual beneficiaries.")}<strong>${swFmtPY(adrd.py)}</strong></div>
+      <div>${kpiHeading("ADRD utilization rate", "The number of visits, stays, claims or days among beneficiaries with ADRD, divided by their person-years and multiplied by 1,000. Rates are not percentages and may exceed 1,000.")}<strong>${swFmtRate(adrd.rate)}</strong><small>${swMetricChoice} per 1,000 person-years</small></div>
+      <div>${kpiHeading("ADRD / No ADRD rate ratio", "The utilization rate among beneficiaries with ADRD divided by the rate among those without ADRD. A ratio of 1 means equal rates; above 1 means a higher rate among those with ADRD, and below 1 means a lower rate. This comparison is unadjusted and does not establish causation.")}<strong>${swFmtRatio(swRatio)}</strong><small>${swRatioNote}</small></div>
+    </div>`);
+    const selectedRoot = html`<div class="sw-selected"><h4>${swMetricChoice}</h4></div>`;
+    selectedRoot.append(swBarChart(swSelected, [swMetricChoice], {width: 560, left: 80, groupHeight: 108, directLabels: true, metric: swMetricChoice, statusLabels: true, compact: true}));
+    const n = swSelected.filter(d => swHas(d.rate)).length;
+    const detailRoot = html`<div class="sw-selected-details"><h4>Published counts and data availability</h4><div class="sw-table-wrap"><table class="sw-count-table"><thead><tr><th scope="col">ADRD status</th><th scope="col">Person-years</th><th scope="col">Count / units</th><th scope="col">Rate / 1,000 PY</th></tr></thead><tbody></tbody></table></div><p class="sw-note"><strong>${n} of 2 ADRD groups</strong> have a publishable ${swMetricChoice.toLowerCase()} rate.</p><p class="sw-note">Rates are unadjusted. “All” selects the published aggregate; suppressed counts and missing strata are not treated as zero.</p></div>`;
+    const tbody = detailRoot.querySelector("tbody");
+    for (const d of swSelected) {
+      const tr = document.createElement("tr");
+      const label = document.createElement("th");
+      label.scope = "row";
+      label.textContent = d.status;
+      tr.append(label);
+      for (const value of [swFmtPY(d.py), swFmtCount(d.events), swFmtRate(d.rate)]) {
+        const td = document.createElement("td");
+        td.textContent = d.exists ? value : "No stratum";
+        tr.append(td);
+      }
+      tbody.append(tr);
+    }
+    selectedRoot.append(detailRoot);
+    selected.replaceChildren(selectedRoot);
+    services.replaceChildren(swServiceTiles(swAllServices, swMetricChoice, service => {
+      metricChoice.value = service;
+      update();
+    }));
+    demoHead.querySelector("p").textContent = `Shows ${swBreakdownDimension.field === "rurality" ? "known" : "all"} ${swBreakdownDimension.label.toLowerCase()} categories for ${swMetricChoice}. The corresponding filter above is ignored in this chart only; other population filters still apply.`;
+    demoChart.replaceChildren(swBarChart(swBreakdown, swBreakdownDimension.values, {width: 1250, left: swBreakdownDimension.field === "race" ? 215 : 115, groupHeight: 37, compact: true, metric: swMetricChoice, directLabels: true, highlight: swFilters[swBreakdownDimension.field]}));
+  }
+  for (const select of [metricChoice, ...Object.values(demoChoices), breakdownChoice]) {
+    select.addEventListener("change", update);
+  }
+  update();
+  return root;
+
+}
+```
+
+# Regions & Rurality
+
+## Row {.flow}
+
+```{ojs}
+//| title: "Regions and rurality"
+//| fill: false
+//| padding: 8px
+{
+  const data = transpose(rg_data);
+  const geo = JSON.parse(rg_geojson);
+  const lookup = transpose(rg_lookup);
+  const metrics = [
+    ["ER visits", "er_visits"], ["Short-term hospital stays", "stach_stays"],
+    ["Home health claims", "hha_claims"], ["Home health visits", "hha_visits"],
+    ["Inpatient rehabilitation stays", "irf_stays"], ["Skilled nursing facility stays", "snf_stays"],
+    ["Hospice stays", "hospice_stays"], ["Hospice days", "hospice_days"], ["Palliative care claims", "palliative_claims"]
+  ];
+  const rural = ["Metro", "Nonmetro", "Small Rural"];
+  const statuses = ["No ADRD", "ADRD"];
+  const regionNames = Array.from(new Set(lookup.map(d => d.region))).sort(d3.ascending);
+  const multiRegions = regionNames.filter(r => lookup.filter(d => d.region === r).length > 1);
+  const membership = new Set(lookup.map(d => JSON.stringify([d.region, d.rurality])));
+  const dimensions = [
+    ["age", "Age", ["All", "< 65", "65-74", "75-84", "85+"]],
+    ["sex", "Sex", ["All", "Female", "Male"]],
+    ["race", "Race / ethnicity", ["All", ...Array.from(new Set(data.map(d => d.race).filter(d => typeof d === "string" && d !== "All"))).sort()]],
+    ["dual_status", "Dual-eligibility status", ["All", "Full dual", "Non-dual", "Partial dual"]]
+  ];
+  const theme = name => getComputedStyle(document.documentElement).getPropertyValue(`--crhr-${name}`).trim();
+  const colors = {"No ADRD": theme("sandstone"), "ADRD": theme("steel-blue")};
+  const ruralColors = {"Metro":theme("petrol-blue"), "Nonmetro":theme("dusty-violet"), "Small Rural":theme("muted-olive")};
+  const selectedColor = theme("steel-blue"), otherColor = theme("muted-steel-blue");
+  const has = x => typeof x === "number" && Number.isFinite(x);
+  const fmt = x => has(x) ? d3.format(",.1f")(x) : "Unavailable";
+  const count = x => has(x) ? d3.format(",.0f")(x) : "Unavailable";
+  const pct = x => has(x) ? d3.format(".1%")(x) : "Unavailable";
+  const key = (r, u, s, f) => JSON.stringify([r,u,s,f.age,f.sex,f.race,f.dual_status]);
+  const index = new Map(data.map(d => [key(d.region,d.rurality,d.adrd_status,d),d]));
+  const get = (r,u,s,f) => index.get(key(r,u,s,f));
+  const measure = (row, field, label, status) => {
+    const py = row?.person_years ?? null, events = row?.[field] ?? null;
+    return {label,status,py,events,exists:row !== undefined,rate:has(py)&&py>0&&has(events)?events/py*1000:null};
+  };
+  // D3 uses clockwise exterior rings for small spherical polygons. Normalize
+  // each polygon independently so dissolved multipolygons fit Tennessee.
+  function orientPolygon(rings) {
+    return d3.geoArea({type:"Polygon",coordinates:rings}) > 2*Math.PI
+      ? rings.map(r => [...r].reverse()) : rings;
+  }
+  for (const f of geo.features) {
+    if (f.geometry.type === "Polygon") f.geometry.coordinates = orientPolygon(f.geometry.coordinates);
+    if (f.geometry.type === "MultiPolygon") f.geometry.coordinates = f.geometry.coordinates.map(orientPolygon);
+  }
+  const root = html`<div id="rg-dashboard"></div>`;
+  function card(title,parent=root) {
+    const el=html`<section class="rg-card"><h3>${title}</h3><div class="rg-body"></div></section>`;
+    parent.append(el); return el.querySelector(".rg-body");
+  }
+  function control(label,values,initial,parent) {
+    const wrap=html`<div class="rg-control"></div>`;
+    const lab=document.createElement("label"), select=document.createElement("select");
+    select.id="rg-choice-"+label.toLowerCase().replace(/[^a-z]+/g,"-"); lab.htmlFor=select.id; lab.textContent=label;
+    for(const value of values){const opt=document.createElement("option");opt.value=value;opt.textContent=value;select.append(opt);}
+    select.value=initial;wrap.append(lab,select);parent.append(wrap);return select;
+  }
+  function legend(items) {
+    const el=html`<div class="rg-legend"></div>`;
+    for(const [label,color] of items){const item=html`<span><i></i>${label}</span>`;item.querySelector("i").style.background=color;el.append(item);}
+    return el;
+  }
+  function chart(width,height,label) {
+    const wrap=d3.create("div").attr("class","rg-chart").style("position","relative").style("width","100%");
+    const svg=wrap.append("svg").attr("viewBox",`0 0 ${width} ${height}`).attr("role","group").attr("aria-label",label).style("display","block").style("width","100%").style("height","auto").style("font","12px system-ui,sans-serif");
+    const tip=wrap.append("div").attr("class","adrd-bar-tooltip").attr("role","tooltip");
+    function place(event) {
+      const bounds=wrap.node().getBoundingClientRect(), w=tip.node().offsetWidth,h=tip.node().offsetHeight;
+      const x=event.clientX-bounds.left,y=event.clientY-bounds.top;
+      tip.style("left",`${Math.max(6,Math.min(x+12,bounds.width-w-6))}px`).style("top",`${Math.max(6,Math.min(y-h-12>=6?y-h-12:y+12,bounds.height-h-6))}px`);
+    }
+    function bind(selection,text,click=null) {
+      selection.on("pointerenter",(event,d)=>{tip.text(text(d)).style("display","block");place(event);})
+        .on("pointermove",place).on("pointerleave",()=>tip.style("display","none"));
+      if(click) selection.style("cursor","pointer").attr("tabindex",0).attr("role","button").attr("aria-label",text)
+        .on("click",(event,d)=>click(d)).on("keydown",(event,d)=>{if(event.key==="Enter"||event.key===" "){event.preventDefault();click(d);}});
+      return selection;
+    }
+    return {wrap,svg,bind};
+  }
+  function note(text) {return html`<p class="rg-note">${text}</p>`;}
+  function rateText(d,metric) {return `${d.label} · ${d.status}\n${metric}: ${fmt(d.rate)}${has(d.rate)?" per 1,000 person-years":""}\nPerson-years: ${fmt(d.py)}\nCount / units: ${count(d.events)}${d.exists?"":"\nNo matching published stratum"}`;}
+  // Draw grid lines, ticks and labels separately. Explicit text coordinates
+  // avoid tick-label baseline differences across browsers.
+  function axis(svg,x,bottom,top,{ticks=x.ticks(5),format=d3.format(",~g"),grid=true,label=null}={}) {
+    const [left,right]=x.range();
+    const g=svg.append("g").attr("aria-hidden","true");
+    if(grid) g.selectAll("line.rg-grid").data(ticks).join("line")
+      .attr("x1",d=>x(d)).attr("x2",d=>x(d)).attr("y1",top).attr("y2",bottom)
+      .attr("stroke","#e1e5e9");
+    g.append("line").attr("x1",left).attr("x2",right).attr("y1",bottom).attr("y2",bottom).attr("stroke","#8895a1");
+    g.selectAll("line.rg-tick").data(ticks).join("line")
+      .attr("x1",d=>x(d)).attr("x2",d=>x(d)).attr("y1",bottom).attr("y2",bottom+4).attr("stroke","#8895a1");
+    g.selectAll("text.rg-tick-label").data(ticks).join("text")
+      .attr("x",d=>x(d)).attr("y",bottom+18).attr("text-anchor","middle")
+      .attr("font-size",11).attr("fill","#344054").text(format);
+    if(label) g.append("text").attr("x",right).attr("y",bottom+39).attr("text-anchor","end").attr("fill","#344054").text(label);
+  }
+  function ruralChart(rows,metric) {
+    const W=700,H=285,left=108,top=15,bottom=H-54;
+    const {wrap,svg,bind}=chart(W,H,`Utilization by rurality, ${metric}`);
+    const x=d3.scaleLinear().domain([0,(d3.max(rows,d=>d.rate)||1)*1.12]).nice().range([left,W-85]);
+    const y=d3.scaleBand().domain(rural).range([top,bottom]).paddingInner(.25);
+    const inner=d3.scaleBand().domain(statuses).range([0,y.bandwidth()]).padding(.12);
+    axis(svg,x,bottom,top,{label:"Units per 1,000 person-years"});
+    svg.append("g").attr("transform",`translate(${left},0)`).call(d3.axisLeft(y).tickSize(0).tickPadding(10)).call(g=>g.select(".domain").remove());
+    const available=rows.filter(d=>has(d.rate));
+    const barY=d=>y(d.label)+inner(d.status);
+    svg.selectAll("rect.rg-rural-bar").data(available).join("rect").attr("class","rg-rural-bar").attr("x",x(0)).attr("y",barY).attr("width",d=>x(d.rate)-x(0)).attr("height",inner.bandwidth()).attr("fill",d=>colors[d.status]);
+    bind(svg.selectAll("rect.rg-rural-hit").data(rows).join("rect").attr("class","rg-rural-hit").attr("x",x(0)).attr("y",barY).attr("width",d=>has(d.rate)?Math.max(10,x(d.rate)-x(0)):90).attr("height",inner.bandwidth()).attr("fill","transparent").attr("pointer-events","all"),d=>rateText(d,metric));
+    svg.selectAll("text.rg-rural-value").data(rows).join("text").attr("x",d=>has(d.rate)?x(d.rate)+5:x(0)+5).attr("y",d=>barY(d)+inner.bandwidth()/2).attr("dy",".35em").attr("pointer-events","none").attr("fill",d=>has(d.rate)?"#344054":"#64748b").text(d=>fmt(d.rate));
+    wrap.node().prepend(legend(statuses.map(s=>[s,colors[s]])));
+    wrap.node().append(note("Statewide published rates by rurality; both ADRD groups shown."));
+    return wrap.node();
+  }
+  function composition(f) {
+    const W=700,H=285,left=146,top=15,bottom=H-36;
+    const {wrap,svg,bind}=chart(W,H,"Rurality composition by multi-county region");
+    const x=d3.scaleLinear().domain([0,1]).range([left,W-22]);
+    const y=d3.scaleBand().domain(multiRegions).range([top,bottom]).padding(.24);
+    const rows=multiRegions.map(region=>{
+      const total=get(region,"All","All",f)?.person_years;
+      const parts=rural.map(category=>{
+        const row=get(region,category,"All",f);
+        // A category with no member county is structurally absent. Never
+        // substitute zero for a missing or suppressed published stratum.
+        const py=row !== undefined ? row.person_years : membership.has(JSON.stringify([region,category])) ? null : 0;
+        return {region,category,py,total,share:has(py)&&has(total)&&total>0?py/total:null};
+      });
+      const valid=has(total)&&total>0&&parts.every(d=>has(d.share)&&d.share>=0)&&Math.abs(d3.sum(parts,d=>d.share)-1)<0.001;
+      return {region,parts,valid};
+    });
+    svg.append("g").attr("transform",`translate(${left},0)`).call(d3.axisLeft(y).tickSize(0).tickPadding(10)).call(g=>g.select(".domain").remove());
+    axis(svg,x,bottom,top,{ticks:[0,.2,.4,.6,.8,1],format:d3.format(".0%"),grid:false});
+    const segments=rows.filter(d=>d.valid).flatMap(d=>{let start=0;return d.parts.map(p=>{const s={...p,start,end:start+p.share};start=s.end;return s;}).filter(p=>p.share>0);});
+    bind(svg.selectAll("rect.rg-segment").data(segments).join("rect").attr("class","rg-segment").attr("x",d=>x(d.start)).attr("y",d=>y(d.region)).attr("width",d=>Math.max(0,x(Math.min(1,d.end))-x(d.start))).attr("height",y.bandwidth()).attr("fill",d=>ruralColors[d.category]),d=>`${d.region} · ${d.category}\n${pct(d.share)} of published person-years\nPerson-years: ${fmt(d.py)}\nRegional total: ${fmt(d.total)}`);
+    svg.selectAll("text.rg-share").data(segments.filter(d=>d.share>=.10)).join("text").attr("x",d=>x((d.start+d.end)/2)).attr("y",d=>y(d.region)+y.bandwidth()/2).attr("dy",".35em").attr("text-anchor","middle").attr("fill",d=>d.category==="Metro"?"white":"#111827").attr("pointer-events","none").text(d=>d3.format(".0%")(d.share));
+    svg.selectAll("text.rg-comp-na").data(rows.filter(d=>!d.valid)).join("text").attr("x",left+4).attr("y",d=>y(d.region)+y.bandwidth()/2).attr("dy",".35em").attr("fill","#64748b").text("Unavailable");
+    wrap.node().prepend(legend(rural.map(s=>[s,ruralColors[s]])));
+    wrap.node().append(note("Share of published person-years, both ADRD groups combined. The six separately classified metro counties and unknown geography are not shown. Incomplete compositions are unavailable."));
+    return wrap.node();
+  }
+  let chosen=null;
+  function regionalMap(rows,metric,status,onSelect) {
+    const W=800,H=238;
+    const {wrap,svg,bind}=chart(W,H,`Regional utilization map, ${metric}, ${status}`);
+    wrap.classed("rg-map-chart",true);
+    const byRegion=new Map(rows.map(d=>[d.label,d]));
+    const values=rows.filter(d=>has(d.rate)).map(d=>d.rate);
+    const [lo,hi]=values.length?d3.extent(values):[0,1];
+    const color=rate=>d3.interpolateBlues(.19+.76*(hi === lo ? .5 : (rate-lo)/(hi-lo)));
+    const projection=d3.geoMercator().fitExtent([[12,10],[W-12,H-10]],geo),path=d3.geoPath(projection);
+    const features=svg.selectAll("path.rg-region").data(geo.features).join("path").attr("class","rg-region").attr("d",path).attr("fill",f=>{const v=byRegion.get(f.properties.region)?.rate;return has(v)?color(v):"#dce2e9";}).attr("stroke","#fff").attr("stroke-width",1.2);
+    bind(features,f=>rateText(byRegion.get(f.properties.region)||{label:f.properties.region,status,exists:false},metric)+"\nClick to select region",f=>onSelect(f.properties.region));
+    const selected=geo.features.find(f=>f.properties.region===chosen);
+    if(selected){svg.append("path").datum(selected).attr("d",path).attr("fill","none").attr("stroke","#fff").attr("stroke-width",5).attr("pointer-events","none");svg.append("path").datum(selected).attr("d",path).attr("fill","none").attr("stroke","#142b49").attr("stroke-width",2.5).attr("pointer-events","none");}
+    const leg=html`<div class="rg-legend"></div>`;
+    if(values.length){const gradient=html`<span class="rg-gradient"></span>`;gradient.style.background=`linear-gradient(to right,${d3.range(11).map(i=>color(lo+(hi-lo)*i/10)).join(",")})`;leg.append(html`<span>${fmt(lo)}</span>`,gradient,html`<span>${fmt(hi)} per 1,000 PY</span>`);}else leg.append(html`<span>No publishable regional rates</span>`);
+    leg.append(html`<span>Gray = unavailable</span>`);if(chosen)leg.append(html`<span>Outlined = ${chosen}</span>`);
+    wrap.node().append(leg,note("Published regional rates, including separately classified counties. Click a region to highlight it in the ranking."));
+    return wrap.node();
+  }
+  function regionRanking(rows,metric,onSelect) {
+    const sorted=[...rows].sort((a,b)=>(has(b.rate)?b.rate:-Infinity)-(has(a.rate)?a.rate:-Infinity)||d3.ascending(a.label,b.label));
+    const W=700,H=sorted.length*22+68,left=135,top=12,bottom=H-54;
+    const {wrap,svg,bind}=chart(W,H,`Regional utilization ranking, ${metric}`);
+    const x=d3.scaleLinear().domain([0,(d3.max(sorted,d=>d.rate)||1)*1.12]).nice().range([left,W-85]);
+    const y=d3.scaleBand().domain(sorted.map(d=>d.label)).range([top,bottom]).padding(.2);
+    axis(svg,x,bottom,top,{label:"Units per 1,000 person-years"});
+    svg.append("g").attr("transform",`translate(${left},0)`).call(d3.axisLeft(y).tickSize(0).tickPadding(8)).call(g=>g.select(".domain").remove());
+    svg.selectAll("rect.rg-rank-bar").data(sorted.filter(d=>has(d.rate))).join("rect").attr("class","rg-rank-bar").attr("x",x(0)).attr("y",d=>y(d.label)).attr("width",d=>x(d.rate)-x(0)).attr("height",y.bandwidth()).attr("fill",d=>d.label===chosen?selectedColor:otherColor);
+    bind(svg.selectAll("rect.rg-rank-hit").data(sorted).join("rect").attr("class","rg-rank-hit").attr("x",left).attr("y",d=>y(d.label)).attr("width",W-left).attr("height",y.bandwidth()).attr("fill","transparent").attr("pointer-events","all"),d=>rateText(d,metric)+"\nClick to select region",d=>onSelect(d.label));
+    svg.selectAll("text.rg-rank-value").data(sorted).join("text").attr("x",d=>has(d.rate)?x(d.rate)+5:x(0)+5).attr("y",d=>y(d.label)+y.bandwidth()/2).attr("dy",".35em").attr("pointer-events","none").attr("fill",d=>has(d.rate)?"#344054":"#64748b").text(d=>fmt(d.rate));
+    wrap.node().append(note(`${sorted.filter(d=>has(d.rate)).length} of ${sorted.length} regional units have a publishable rate. Click a bar to highlight the region on the map.`));
+    return wrap.node();
+  }
+  root.append(html`<div class="rg-intro">Healthcare utilization by rurality and published geographic region. Regional units comprise seven multi-county regions and six separately classified counties.</div>`);
+  const filterBody=card("Regional and rurality filters");
+  const controls=html`<div class="rg-filters"></div>`;filterBody.append(controls);
+  const metricChoice=control("Utilization measure",metrics.map(d=>d[0]),"ER visits",controls);
+  const statusChoice=control("Map / ranking ADRD status",statuses,"ADRD",controls);
+  const choices=Object.fromEntries(dimensions.map(([field,label,values])=>[field,control(label,values,"All",controls)]));
+  const topRow=html`<div class="rg-row"></div>`, lowerRow=html`<div class="rg-row"></div>`;
+  root.append(topRow,lowerRow);
+  const mapBody=card("Regional utilization map",topRow), rankBody=card("Utilization by region",topRow);
+  const ruralBody=card("Utilization by rurality",lowerRow), compBody=card("Rurality composition by region",lowerRow);
+  mapBody.classList.add("rg-map-body");
+  function update() {
+    const metric=metricChoice.value,status=statusChoice.value,field=Object.fromEntries(metrics)[metric];
+    const f=Object.fromEntries(Object.entries(choices).map(([k,v])=>[k,v.value]));
+    const ruralRows=rural.flatMap(u=>statuses.map(s=>measure(get("All",u,s,f),field,u,s)));
+    const regionalRows=regionNames.map(r=>measure(get(r,"All",status,f),field,r,status));
+    function selectRegion(r){chosen=r;drawGeography();}
+    function drawGeography(){mapBody.replaceChildren(regionalMap(regionalRows,metric,status,selectRegion));rankBody.replaceChildren(regionRanking(regionalRows,metric,selectRegion));}
+    ruralBody.replaceChildren(ruralChart(ruralRows,metric));compBody.replaceChildren(composition(f));drawGeography();
+  }
+  for(const select of [metricChoice,statusChoice,...Object.values(choices)])select.addEventListener("change",update);
+  update();
+  return root;
+}
+```
+
+# Counties
+
+```{r}
+#| output: false
+
+# Retrieve the county boundary file, cache it, and use its official GEOIDs
+# as a reliable county crosswalk. This also recovers FIPS codes if the RDS
+# contains county names but lacks valid county_fips values.
+map_path <- "data/processed/tn_counties_2024.geojson"
+if (!file.exists(map_path)) {
+  if (!requireNamespace("tigris", quietly = TRUE) ||
+      !requireNamespace("sf", quietly = TRUE)) {
+    stop("The first map render requires 'tigris' and 'sf'. ",
+         "Install with install.packages(c('tigris', 'sf', 'jsonlite')).")
+  }
+  tn_sf <- tigris::counties(state = "TN", cb = TRUE,
+                           year = 2024, resolution = "500k") |>
+    sf::st_transform(4326) |>
+    select(GEOID, NAME, geometry)
+  stopifnot(nrow(tn_sf) == 95L,
+            all(grepl("^47[0-9]{3}$", tn_sf$GEOID)))
+  dir.create(dirname(map_path), recursive = TRUE, showWarnings = FALSE)
+  sf::st_write(tn_sf, map_path, driver = "GeoJSON", quiet = TRUE)
+}
+
+# Census county names and their GEOIDs. Match on canonical county names,
+# independent of formatting such as '(47037) DAVIDSON, TN' or 'Davidson'.
+county_lookup <- sf::st_read(map_path, quiet = TRUE) |>
+  sf::st_drop_geometry() |>
+  transmute(
+    county_key = str_replace_all(str_to_lower(NAME), "[^a-z]", ""),
+    census_fips = as.character(GEOID),
+    canonical_name = NAME
+  )
+stopifnot(nrow(county_lookup) == 95L,
+          anyDuplicated(county_lookup$county_key) == 0L)
+
+measure_cols <- c(
+  "er_visits", "stach_stays", "hha_claims", "hha_visits",
+  "irf_stays", "snf_stays", "hospice_stays", "hospice_days",
+  "palliative_claims"
+)
+
+# Make the import tolerant of either the original Excel-formatted labels
+# or names already cleaned and saved to RDS. Never infer a FIPS from a row
+# labeled 'All' or 'Unknown'.
+county_source <- adrd |>
+  mutate(
+    saved_fips = if ("county_fips" %in% names(adrd))
+      as.character(county_fips) else NA_character_,
+    embedded_fips = str_extract(county, "(?<=\\()\\d{5}(?=\\))"),
+    county = county |>
+      str_remove("^\\(\\d{5}\\)\\s*") |>
+      str_remove(regex(",\\s*TN$", ignore_case = TRUE)) |>
+      str_squish() |>
+      str_to_title(),
+    county_key = str_replace_all(str_to_lower(county), "[^a-z]", "")
+  ) |>
+  select(-any_of("county_fips")) |>
+  left_join(county_lookup, by = "county_key") |>
+  mutate(county_fips = coalesce(census_fips, saved_fips, embedded_fips)) |>
+  filter(
+    county_fips %in% county_lookup$census_fips,
+    adrd_status %in% c("ADRD", "No ADRD")
+  ) |>
+  # Normalize names using the authoritative GEOID lookup. This also permits
+  # a valid saved FIPS when an imported county label is unexpectedly formatted.
+  left_join(
+    county_lookup |> select(county_fips = census_fips,
+                            official_county = canonical_name),
+    by = "county_fips"
+  ) |>
+  mutate(county = official_county) |>
+  select(-official_county)
+
+# The published workbook contains overlapping geographic aggregates. Retain
+# a single region/rurality combination per county, selected by availability
+# of its overall published records, instead of summing overlapping strata.
+county_geography <- county_source |>
+  group_by(county_fips, region, rurality) |>
+  summarise(
+    n_strata = n(),
+    n_overall = sum(sex == "All" & age == "All" &
+                    race == "All" & dual_status == "All"),
+    .groups = "drop"
+  ) |>
+  arrange(county_fips, desc(n_overall), desc(n_strata),
+          desc(region == "All"), desc(rurality == "All")) |>
+  group_by(county_fips) |>
+  slice_head(n = 1) |>
+  ungroup() |>
+  select(county_fips, region, rurality)
+
+county_rows <- county_source |>
+  inner_join(county_geography,
+             by = c("county_fips", "region", "rurality")) |>
+  select(county, county_fips, sex, age, race, dual_status,
+         adrd_status, person_years, all_of(measure_cols))
+
+county_key <- c("county_fips", "sex", "age", "race",
+                "dual_status", "adrd_status")
+if (anyDuplicated(county_rows[county_key]) > 0L) {
+  stop("Duplicate rows remain for a county/demographic/ADRD combination.")
+}
+if (nrow(county_rows) == 0L) {
+  stop("No Tennessee county rows could be matched. Inspect county labels ",
+       "in adrd and the saved data/processed RDS file.")
+}
+message("Matched ", n_distinct(county_rows$county_fips),
+        " of 95 Tennessee counties. Counties without a matching ",
+        "published row will appear gray.")
+
+state_rows <- adrd |>
+  filter(region == "All", county == "All", rurality == "All",
+         adrd_status %in% c("ADRD", "No ADRD")) |>
+  select(sex, age, race, dual_status, adrd_status,
+         person_years, all_of(measure_cols))
+state_key <- c("sex", "age", "race", "dual_status", "adrd_status")
+stopifnot(anyDuplicated(state_rows[state_key]) == 0L)
+
+geojson_text <- paste(readLines(map_path, warn = FALSE, encoding = "UTF-8"),
+                      collapse = "\n")
+stopifnot(jsonlite::validate(geojson_text))
+
+# Send only the prepared published strata and the boundary geometries to OJS.
+# The GeoJSON is embedded in the rendered HTML (no separate map service).
+county_geo_lookup <- county_lookup |>
+  transmute(county_fips = census_fips, county = canonical_name) |>
+  inner_join(rg_county_lookup |> mutate(county_fips = as.character(county_fips)),
+             by = "county_fips")
+
+ojs_define(
+  county_data = county_rows,
+  state_data = state_rows,
+  tn_geojson_text = geojson_text,
+  county_geo_lookup = county_geo_lookup,
+  sex_options = c("All", "Female", "Male"),
+  age_options = c("All", "< 65", "65-74", "75-84", "85+"),
+  race_options = c("All", sort(setdiff(unique(county_rows$race), "All"))),
+  dual_options = c("All", "Full dual", "Non-dual", "Partial dual")
+)
+```
+
+```{ojs}
+//| output: false
+countyData = transpose(county_data)
+stateData = transpose(state_data)
+tnGeo = JSON.parse(tn_geojson_text)
+countyGeoData = transpose(county_geo_lookup)
+countyRegions = ["All", ...Array.from(new Set(countyGeoData.map(d => d.region))).filter(d => d !== "All" && d !== "Unknown").sort()]
+countyRuralities = ["All", "Metro", "Nonmetro", "Small Rural"]
+
+metricOptions = [
+  ["ER visits", "er_visits"],
+  ["Short-term hospital stays", "stach_stays"],
+  ["Home health claims", "hha_claims"],
+  ["Home health visits", "hha_visits"],
+  ["Inpatient rehabilitation stays", "irf_stays"],
+  ["Skilled nursing facility stays", "snf_stays"],
+  ["Hospice stays", "hospice_stays"],
+  ["Hospice days", "hospice_days"],
+  ["Palliative care claims", "palliative_claims"]
+]
+
+hasNumber = v => v !== null && v !== undefined && Number.isFinite(v)
+ratePer1000 = (row, field) =>
+  row && hasNumber(row[field]) && hasNumber(row.person_years) && row.person_years > 0
+    ? row[field] / row.person_years * 1000 : null
+fmtCount = v => hasNumber(v)
+  ? new Intl.NumberFormat("en-US", {maximumFractionDigits: 1}).format(v)
+  : "Suppressed / unavailable"
+fmtRate = v => hasNumber(v)
+  ? new Intl.NumberFormat("en-US", {minimumFractionDigits: 1, maximumFractionDigits: 1}).format(v)
+  : "Suppressed / unavailable"
+
+// Bind interactions to a named Plot mark. Plot's ariaLabel option is a
+// *data channel*, not the aria-label of the SVG group, so querying a group by
+// that value matched no bars. className explicitly identifies the mark.
+// HTML tooltips avoid multiline SVG text layout problems in Safari.
+withBarTooltips = (plot, data, barClass, formatter, onClick = null) => {
+  const root = html`<div style="position:relative;width:100%"></div>`;
+  const tip = html`<div class="adrd-bar-tooltip" role="tooltip"></div>`;
+  root.append(plot, tip);
+  // Plot.barX normally renders a named <g> containing one <rect> per row.
+  // Fall back to Plot's default bar-group label for older bundled versions.
+  let bars = root.querySelectorAll(`g.${barClass} rect, rect.${barClass}`);
+  if (!bars.length) bars = root.querySelectorAll('g[aria-label="bar"] rect');
+
+  function moveTip(event) {
+    const bounds = root.getBoundingClientRect();
+    const x = event.clientX - bounds.left;
+    const y = event.clientY - bounds.top;
+    const w = tip.offsetWidth;
+    const h = tip.offsetHeight;
+    const left = Math.max(8, Math.min(x + 14, bounds.width - w - 8));
+    const preferredTop = y - h - 12;
+    const top = Math.max(8, Math.min(
+      preferredTop >= 8 ? preferredTop : y + 16,
+      bounds.height - h - 8
+    ));
+    tip.style.left = `${left}px`;
+    tip.style.top = `${top}px`;
+  }
+
+  bars.forEach((bar, i) => {
+    // Plot.barX retains the supplied data order for its rect elements.
+    const row = data[i];
+    if (!row) return;
+    bar.style.cursor = onClick ? "pointer" : "default";
+    bar.addEventListener("pointerenter", event => {
+      tip.textContent = formatter(row);
+      tip.style.display = "block";
+      moveTip(event);
+    });
+    bar.addEventListener("pointermove", moveTip);
+    bar.addEventListener("pointerleave", () => {
+      tip.style.display = "none";
+    });
+    if (onClick) {
+      bar.addEventListener("click", () => onClick(row));
+      bar.setAttribute("tabindex", "0");
+      bar.setAttribute("role", "button");
+      bar.setAttribute("aria-label", `Select ${row.county} County`);
+      bar.addEventListener("keydown", event => {
+        if (event.key === "Enter" || event.key === " ") {
+          event.preventDefault();
+          onClick(row);
+        }
+      });
+    }
+  });
+  return root;
+}
+
+```
+
+```{ojs}
+//| output: false
+// The controls are defined once and displayed together in a compact grid.
+// Using the same viewof nodes preserves reactive filtering and map clicks.
+viewof metricChoice = Inputs.select(metricOptions.map(d => d[0]), {
+  label: "Utilization measure", value: "ER visits"
+})
+viewof statusChoice = Inputs.select(["ADRD", "No ADRD"], {
+  label: "Map / ranking ADRD status", value: "ADRD"
+})
+viewof countyRegionChoice = Inputs.select(countyRegions, {label: "Region", value: "All"})
+viewof countyRuralityChoice = Inputs.select(countyRuralities, {label: "Rurality", value: "All"})
+
+// Geography filters restrict county membership, not the published statewide reference.
+eligibleCountyGeo = countyGeoData.filter(d =>
+  (countyRegionChoice === "All" || d.region === countyRegionChoice) &&
+  (countyRuralityChoice === "All" || d.rurality === countyRuralityChoice))
+eligibleCountyFips = new Set(eligibleCountyGeo.map(d => String(d.county_fips)))
+eligibleCountyNames = eligibleCountyGeo.map(d => d.county).sort()
+// Keep a previous selection if still eligible; avoid a dependency cycle by
+// storing the last selection in a non-reactive object owned by this cell.
+countySelectionMemory = {
+  return {name: null};
+}
+countyRankingMemory = {
+  return {filterKey: null, county: null, page: 0};
+}
+viewof countyChoice = {
+  const names = eligibleCountyNames;
+  const options = names.length ? names : ["No matching counties"];
+  const memory = countySelectionMemory ?? {name: null};
+  const preferred = names.includes(memory.name) ? memory.name : options[0];
+  const control = Inputs.select(options, {label: "Selected county", value: preferred});
+  const select = control.querySelector("select");
+  if (select) select.disabled = !names.length;
+  if (names.length) memory.name = preferred;
+  control.addEventListener("input", () => {
+    if (names.includes(control.value)) memory.name = control.value;
+  });
+  return control;
+}
+viewof rankOrderChoice = Inputs.select(
+  ["Highest to lowest", "Lowest to highest"],
+  {label: "Ranking order", value: "Highest to lowest"}
+)
+viewof ageChoice = Inputs.select(age_options, {label: "Age", value: "All"})
+viewof sexChoice = Inputs.select(sex_options, {label: "Sex", value: "All"})
+viewof raceChoice = Inputs.select(race_options, {label: "Race / ethnicity", value: "All"})
+viewof dualChoice = Inputs.select(dual_options, {
+  label: "Dual-eligibility status", value: "All"
+})
+```
+
+## Row {.flow}
+
+```{ojs}
+//| title: "Explore counties · filters"
+//| padding: 12px
+//| fill: false
+{
+  return html`<div id="adrd-filters">
+    <div class="adrd-filter-control">${viewof metricChoice}</div>
+    <div class="adrd-filter-control">${viewof statusChoice}</div>
+    <div class="adrd-filter-control">${viewof countyRegionChoice}</div>
+    <div class="adrd-filter-control">${viewof countyRuralityChoice}</div>
+    <div class="adrd-filter-control">${viewof countyChoice}</div>
+    <div class="adrd-filter-control">${viewof ageChoice}</div>
+    <div class="adrd-filter-control">${viewof sexChoice}</div>
+    <div class="adrd-filter-control">${viewof raceChoice}</div>
+    <div class="adrd-filter-control">${viewof dualChoice}</div>
+    <div class="adrd-filter-control">${viewof rankOrderChoice}</div>
+  </div>`;
+}
+```
+
+```{ojs}
+//| output: false
+fieldName = Object.fromEntries(metricOptions)[metricChoice]
+
+matchesDemo = row =>
+  row.age === ageChoice && row.sex === sexChoice &&
+  row.race === raceChoice && row.dual_status === dualChoice
+
+countySelected = countyData.filter(
+  d => eligibleCountyFips.has(String(d.county_fips)) && d.county === countyChoice && matchesDemo(d)
+)
+stateSelected = stateData.filter(matchesDemo)
+
+comparison = [
+  ...(eligibleCountyNames.length ? ["No ADRD", "ADRD"] : []).map(status => {
+    const row = countySelected.find(d => d.adrd_status === status);
+    return {
+      area: countyChoice, status, label: `${countyChoice} · ${status}`,
+      personYears: row?.person_years ?? null,
+      events: row?.[fieldName] ?? null,
+      rate: ratePer1000(row, fieldName),
+      exists: row !== undefined
+    };
+  }),
+  ...["No ADRD", "ADRD"].map(status => {
+    const row = stateSelected.find(d => d.adrd_status === status);
+    return {
+      area: "Tennessee", status, label: `Tennessee · ${status}`,
+      personYears: row?.person_years ?? null,
+      events: row?.[fieldName] ?? null,
+      rate: ratePer1000(row, fieldName),
+      exists: row !== undefined
+    };
+  })
+]
+
+comparisonPlotData = comparison.filter(d => hasNumber(d.rate))
+
+// Each county has at most one published row for this exact selection.
+countyMapStrata = countyData.filter(d => eligibleCountyFips.has(String(d.county_fips)) &&
+  matchesDemo(d) && d.adrd_status === statusChoice)
+mapRows = new Map(countyMapStrata
+  .map(d => [String(d.county_fips), {
+    county: d.county, events: d[fieldName],
+    personYears: d.person_years, rate: ratePer1000(d, fieldName)
+  }]))
+
+mapValues = Array.from(mapRows.values())
+  .map(d => d.rate).filter(hasNumber)
+
+mapAvailability = (() => {
+  let available = 0, suppressed = 0, absent = 0;
+  for (const f of tnGeo.features) {
+    const fips = String(f.properties.GEOID);
+    if (!eligibleCountyFips.has(fips)) continue;
+    const row = mapRows.get(fips);
+    if (!row) absent++;
+    else if (hasNumber(row.rate)) available++;
+    else suppressed++;
+  }
+  return {available, suppressed, absent, eligible: eligibleCountyFips.size,
+          excluded: tnGeo.features.length - eligibleCountyFips.size};
+})()
+
+// Rank all eligible counties with a publishable rate before pagination.
+// Equal unrounded rates share a rank; county name breaks display-order ties.
+rankRows = {
+  const rows = countyMapStrata
+    .map(d => ({county: d.county, rate: ratePer1000(d, fieldName),
+               personYears: d.person_years}))
+    .filter(d => hasNumber(d.rate))
+    .sort((a, b) => b.rate - a.rate || a.county.localeCompare(b.county));
+  let rank = 0;
+  return rows.map((d, i) => {
+    if (i === 0 || d.rate !== rows[i - 1].rate) rank = i + 1;
+    return {...d, rank, rankLabel: `${rank}. ${d.county}`};
+  });
+}
+
+// Unlike the map and ranking, this profile intentionally keeps all service
+// measures visible. It uses the same county, ADRD status and demographic
+// selections, but does not filter by metricChoice.
+profileCounty = countySelected.find(d => d.adrd_status === statusChoice)
+profileState = stateSelected.find(d => d.adrd_status === statusChoice)
+profileRows = metricOptions.map(([service, field]) => {
+  const countyRate = ratePer1000(profileCounty, field);
+  const stateRate = ratePer1000(profileState, field);
+  const ratio = hasNumber(countyRate) && hasNumber(stateRate) && stateRate > 0
+    ? countyRate / stateRate : null;
+  return {
+    service, field, ratio,
+    selected: field === fieldName,
+    countyRate, stateRate,
+    countyEvents: profileCounty?.[field] ?? null,
+    stateEvents: profileState?.[field] ?? null,
+    countyPersonYears: profileCounty?.person_years ?? null,
+    statePersonYears: profileState?.person_years ?? null
+  };
+})
+profileAvailable = profileRows.filter(d => hasNumber(d.ratio))
+profileUnavailable = profileRows.filter(d => !hasNumber(d.ratio))
+fmtRatio = v => hasNumber(v) ? `${v.toFixed(2)}×` : "Unavailable"
+```
+
+## Row {.flow}
+
+### Column {width="55%"}
+
+```{ojs}
+//| title: "Tennessee county utilization map"
+//| padding: 8px
+{
+  const W = 900, H = 275;
+  const values = mapValues;
+  const range = d3.extent(values);
+  const low = values.length ? range[0] : 0;
+  const high = values.length ? range[1] : 1;
+  const color = d3.scaleSequential(t => d3.interpolateBlues(0.19 + 0.76 * t))
+    .domain([low, high]);
+  const excludedFill = "#f7f8fa";
+  const unavailableFill = "#dce2e9";
+  const projection = d3.geoMercator()
+    .fitExtent([[14, 14], [W - 14, H - 14]], tnGeo);
+  const path = d3.geoPath(projection);
+  const root = d3.create("div")
+    .attr("id", "adrd-county-map")
+    .style("width", "100%")
+    .style("position", "relative");
+  const svg = root.append("svg")
+    .attr("viewBox", `0 0 ${W} ${H}`)
+    .attr("role", "img")
+    .attr("aria-label", `Tennessee county map, ${metricChoice} per 1,000 person-years, ${statusChoice}`)
+    .style("width", "100%")
+    .style("height", "auto")
+    .style("display", "block");
+
+  // Custom HTML tooltip: appears on pointer entry instead of waiting for
+  // the browser's built-in SVG <title> tooltip delay.
+  const tooltip = root.append("div")
+    .style("display", "none")
+    .style("position", "absolute")
+    .style("z-index", "10")
+    .style("pointer-events", "none")
+    .style("max-width", "270px")
+    .style("white-space", "pre-line")
+    .style("padding", "9px 11px")
+    .style("border-radius", "5px")
+    .style("background", "rgba(32, 49, 64, 0.96)")
+    .style("color", "white")
+    .style("font", "12px/1.45 system-ui, sans-serif")
+    .style("box-shadow", "0 3px 12px rgba(0, 0, 0, 0.2)");
+
+  const tooltipText = f => {
+    const fips = String(f.properties.GEOID);
+    const county = countyByFips.get(fips) || f.properties.NAME;
+    const geography = geographyByFips.get(fips);
+    const context = geography ? `\n${geography.region} · ${geography.rurality}` : "";
+    if (!eligibleCountyFips.has(fips)) return `${county} County${context}\nOutside selected geography`;
+    const row = mapRows.get(fips);
+    if (!row) return `${county} County\nNo published row for the selected demographic stratum`;
+    if (!hasNumber(row.rate)) {
+      const why = !hasNumber(row.events) ? "Utilization count suppressed / unavailable"
+        : !hasNumber(row.personYears) || row.personYears <= 0
+          ? "Person-years suppressed / unavailable" : "Rate unavailable";
+      return `${county} County (${statusChoice})\n${why}\nNo rate displayed`;
+    }
+    return `${county} County (${statusChoice})${context}\n${metricChoice}: ${fmtRate(row.rate)} per 1,000 person-years\nPerson-years: ${fmtCount(row.personYears)}\nCount / units: ${fmtCount(row.events)}\nClick to select county`;
+  };
+
+  const showTooltip = (event, f) => {
+    tooltip.text(tooltipText(f)).style("display", "block");
+    const bounds = root.node().getBoundingClientRect();
+    const w = tooltip.node().offsetWidth;
+    const h = tooltip.node().offsetHeight;
+    const x = event.clientX - bounds.left;
+    const y = event.clientY - bounds.top;
+    const left = Math.max(6, Math.min(x + 12, bounds.width - w - 6));
+    const preferredTop = y - h - 12;
+    const top = Math.max(6, Math.min(
+      preferredTop >= 6 ? preferredTop : y + 12,
+      bounds.height - h - 6
+    ));
+    tooltip.style("left", `${left}px`).style("top", `${top}px`);
+  };
+
+  const geographyByFips = new Map(countyGeoData.map(d => [String(d.county_fips), d]));
+  const countyByFips = new Map(countyGeoData.map(d => [String(d.county_fips), d.county]));
+  // Depend on the input element, not its reactive value. A county selection
+  // updates the existing map; analytical/geographic filters still redraw it.
+  const countyControl = viewof countyChoice;
+  const fipsByCounty = new Map(countyGeoData.map(d => [d.county, String(d.county_fips)]));
+  const featuresByFips = new Map(tnGeo.features.map(f => [String(f.properties.GEOID), f]));
+
+  svg.selectAll("path.tn-county")
+    .data(tnGeo.features)
+    .join("path")
+    .attr("class", "tn-county")
+    .attr("d", path)
+    .attr("fill", f => {
+      const fips = String(f.properties.GEOID);
+      if (!eligibleCountyFips.has(fips)) return excludedFill;
+      const r = mapRows.get(fips)?.rate;
+      return hasNumber(r) ? color(r) : unavailableFill;
+    })
+    .attr("stroke", f => eligibleCountyFips.has(String(f.properties.GEOID)) ? "#fff" : "#d5dce5")
+    .attr("stroke-width", 0.85)
+    .style("cursor", f => eligibleCountyFips.has(String(f.properties.GEOID)) ? "pointer" : "default")
+    .on("pointerenter", function (event, f) {
+      if (eligibleCountyFips.has(String(f.properties.GEOID)))
+        d3.select(this).attr("stroke", "#334155").attr("stroke-width", 1.9);
+      showTooltip(event, f);
+    })
+    .on("pointermove", (event, f) => showTooltip(event, f))
+    .on("pointerleave", function (event, f) {
+      d3.select(this).attr("stroke", eligibleCountyFips.has(String(f.properties.GEOID)) ? "#fff" : "#d5dce5").attr("stroke-width", 0.85);
+      tooltip.style("display", "none");
+    })
+    .on("click", (event, f) => {
+      const fips = String(f.properties.GEOID);
+      if (!eligibleCountyFips.has(fips)) return;
+      const name = countyByFips.get(fips);
+      if (!name) return;
+      if (countyControl.value === name) return;
+      countyControl.value = name;
+      countyControl.dispatchEvent(new Event("input", {bubbles: true}));
+    });
+
+  // Create the selection outlines once; only their path data changes.
+  // Pointer events pass through to the original county polygons.
+  const outlineHalo = svg.append("path")
+    .attr("fill", "none").attr("stroke", "#fff")
+    .attr("stroke-width", 5.5).attr("pointer-events", "none");
+  const outlineInk = svg.append("path")
+    .attr("fill", "none").attr("stroke", "#142b49")
+    .attr("stroke-width", 2.8).attr("pointer-events", "none");
+
+  const legend = root.append("div")
+    .style("display", "flex")
+    .style("flex-wrap", "wrap")
+    .style("align-items", "center")
+    .style("gap", "8px 14px")
+    .style("padding", "4px 10px 6px")
+    .style("font", "12px system-ui, sans-serif");
+  if (values.length && high === low) {
+    legend.append("span").style("width", "20px").style("height", "11px")
+      .style("border-radius", "3px").style("background", color(low));
+    legend.append("span").text(`${fmtRate(low)} per 1,000 PY`);
+  } else if (values.length) {
+    const stops = d3.range(0, 11).map(i => {
+      const t = i / 10;
+      return `${color(low + (high - low) * t)} ${t * 100}%`;
+    }).join(", ");
+    legend.append("span").text(`${fmtRate(low)}`);
+    legend.append("span")
+      .style("width", "150px").style("height", "11px")
+      .style("border-radius", "3px")
+      .style("background", `linear-gradient(to right, ${stops})`);
+    legend.append("span").text(`${fmtRate(high)} per 1,000 PY`);
+  } else {
+    legend.append("span").text("No publishable county rates for these filters");
+  }
+  const legendKey = (fill, text) => {
+    const item = legend.append("span").style("display", "inline-flex")
+      .style("align-items", "center").style("gap", "5px");
+    item.append("span").style("width", "12px").style("height", "12px")
+      .style("background", fill).style("border", "1px solid #b6c0cc");
+    item.append("span").text(text);
+  };
+  legendKey(unavailableFill, "Suppressed / unavailable");
+  if (mapAvailability.excluded) legendKey(excludedFill, "Outside selected geography");
+  // Reserve a constant-width legend slot so selecting a longer county name
+  // cannot change line wrapping or move the map within its card.
+  const selectionLabel = eligibleCountyNames.length ? legend.append("span")
+    .style("color", "#26384b")
+    .style("flex", "0 0 180px")
+    .style("max-width", "100%")
+    .style("white-space", "nowrap") : null;
+  const help = root.append("div")
+    .style("padding", "0 10px 5px")
+    .style("font", "11px system-ui, sans-serif")
+    .style("color", "#687687");
+  help.text(eligibleCountyNames.length
+    ? "Click an included county to update the comparison. Hover for details."
+    : "No counties match the selected region and rurality. Change either geographic filter.");
+  function updateSelection() {
+    const name = countyControl.value;
+    const fips = fipsByCounty.get(name);
+    const chosen = eligibleCountyFips.has(fips) ? featuresByFips.get(fips) : null;
+    const outlinePath = chosen ? path(chosen) : null;
+    outlineHalo.attr("d", outlinePath);
+    outlineInk.attr("d", outlinePath);
+    if (selectionLabel) selectionLabel.text(chosen ? `Outlined = ${name}` : "No county selected");
+  }
+  countyControl.addEventListener("input", updateSelection);
+  // OJS invalidates this cell when filters change: remove the old listener.
+  invalidation.then(() => countyControl.removeEventListener("input", updateSelection));
+  updateSelection();
+  return root.node();
+}
+```
+
+### Column {width="45%"}
+
+```{ojs}
+//| title: "Selected county versus Tennessee"
+//| padding: 8px
+{
+  if (!eligibleCountyNames.length) return html`<p style="padding:16px;color:#566477">No county selected. Change the region or rurality filter.</p>`;
+  const plot = Plot.plot({
+    width: 680,
+    height: 296,
+    marginTop: 18,
+    marginBottom: 45,
+    marginLeft: 154,
+    marginRight: 24,
+    style: {maxWidth: "100%", height: "auto", fontSize: "11px"},
+    x: {label: "Units per 1,000 person-years", grid: true, nice: true},
+    y: {label: null, domain: comparison.map(d => d.label)},
+    color: {domain: ["No ADRD", "ADRD"],
+            range: ["sandstone", "steel-blue"].map(name =>
+              getComputedStyle(document.documentElement)
+                .getPropertyValue(`--crhr-${name}`).trim()), legend: true},
+    marks: [
+      Plot.barX(comparisonPlotData, {
+        x: "rate", y: "label", fill: "status",
+        insetTop: 6, insetBottom: 6,
+        className: "adrd-comparison-bars", pointerEvents: "all"
+      }),
+      Plot.ruleX([0])
+    ]
+  });
+  return withBarTooltips(
+    plot, comparisonPlotData, "adrd-comparison-bars",
+    d => `${d.label}\n${metricChoice}: ${fmtRate(d.rate)} per 1,000 person-years\nPerson-years: ${fmtCount(d.personYears)}\nCount / units: ${fmtCount(d.events)}`
+  );
+}
+```
+
+## Row {.flow}
+
+### Column {width="55%"}
+
+```{ojs}
+//| title: "County rankings · published utilization rates"
+//| padding: 8px
+{
+  const selectedSteel = getComputedStyle(document.documentElement).getPropertyValue("--crhr-steel-blue").trim();
+  const mutedSteel = getComputedStyle(document.documentElement).getPropertyValue("--crhr-muted-steel-blue").trim();
+
+  const pageSize = 15;
+  const orderedRows = rankOrderChoice === "Lowest to highest"
+    ? [...rankRows].sort((a, b) => a.rate - b.rate || a.county.localeCompare(b.county))
+    : rankRows;
+  const pageCount = Math.ceil(orderedRows.length / pageSize);
+  const selectedIndex = orderedRows.findIndex(d => d.county === countyChoice);
+  const filterKey = JSON.stringify([
+    metricChoice, statusChoice,
+    countyRegionChoice, countyRuralityChoice,
+    ageChoice, sexChoice, raceChoice, dualChoice,
+    rankOrderChoice
+  ]);
+  
+  const filtersChanged = countyRankingMemory.filterKey !== filterKey;
+  const countyChanged = countyRankingMemory.county !== countyChoice;
+  
+  let page = filtersChanged ? 0 : countyChanged
+    ? (selectedIndex >= 0 ? Math.floor(selectedIndex / pageSize) : 0)
+    : Math.max(0, Math.min(pageCount - 1, countyRankingMemory.page ?? 0));
+
+  countyRankingMemory.filterKey = filterKey;
+  countyRankingMemory.county = countyChoice;
+  countyRankingMemory.page = page;
+  if (!rankRows.length) return html`<p style="padding:16px;color:#566477">${eligibleCountyNames.length ? "No publishable county rates for this selection." : "No counties match the selected geography."}</p>`;
+  const axisMax = (d3.max(rankRows, d => d.rate) || 1) * 1.15;
+  const root = html`<div style="width:100%;min-width:0">
+    <div class="adrd-rank-chart"></div>
+    <div class="adrd-rank-pager">
+      <span class="adrd-rank-range" role="status" aria-live="polite"></span>
+      <div class="adrd-rank-nav">
+        <button type="button" aria-label="Previous ranking page" title="Previous page">‹</button>
+        <select aria-label="Ranking page"></select>
+        <button type="button" aria-label="Next ranking page" title="Next page">›</button>
+      </div>
+    </div>
+    <div class="adrd-rank-note"></div>
+  </div>`;
+  const chartHost = root.querySelector(".adrd-rank-chart");
+  const rangeLabel = root.querySelector(".adrd-rank-range");
+  const note = root.querySelector(".adrd-rank-note");
+  const [previous, next] = root.querySelectorAll("button");
+  const pageSelect = root.querySelector("select");
+  for (let i = 0; i < pageCount; i++) {
+    const option = document.createElement("option");
+    option.value = String(i);
+    option.textContent = `Page ${i + 1} of ${pageCount}`;
+    pageSelect.append(option);
+  }
+  pageSelect.disabled = pageCount === 1;
+
+  const countyControl = viewof countyChoice;
+  function chooseCounty(d) {
+    const input = countyControl.querySelector("select");
+    if (!input) return;
+    const option = Array.from(input.options).find(o => o.text === d.county);
+    if (!option) return;
+    countyControl.value = d.county;
+    countyControl.dispatchEvent(new Event("input", {bubbles: true}));
+  }
+
+  function drawPage() {
+    const start = page * pageSize;
+    const rankingShown = orderedRows.slice(start, start + pageSize);
+    const labels = rankingShown.map(d => d.rankLabel);
+    // Keep 15 row slots even on the final page to preserve bar height and
+    // chart dimensions. Draw axis ticks only for actual county labels.
+    const slots = [...labels, ...Array.from({length: pageSize - labels.length},
+      (_, i) => `__empty_${i}`)];
+    const plot = Plot.plot({
+      width: 840,
+      height: 388,
+      marginTop: 12,
+      marginBottom: 45,
+      marginLeft: 132,
+      marginRight: 67,
+      style: {maxWidth: "100%", height: "auto", fontSize: "11px"},
+      x: {
+        label: "Units per 1,000 person-years", grid: true,
+        domain: [0, axisMax], nice: false
+      },
+      y: {label: null, domain: slots, ticks: labels},
+      marks: [
+        // Attach interactions directly to the visible bar mark. For true
+        // zero rates only, reserve a small transparent click/hover target.
+        Plot.barX(rankingShown, {
+          x: d => d.rate === 0 ? axisMax * 0.015 : d.rate,
+          y: "rankLabel",
+          fill: d => d.rate === 0 ? "transparent" :
+            d.county === countyChoice ? selectedSteel : mutedSteel,
+          insetTop: 2, insetBottom: 2,
+          className: "adrd-ranking-bars", pointerEvents: "all"
+        }),
+        Plot.text(rankingShown, {
+          x: "rate", y: "rankLabel", text: d => fmtRate(d.rate),
+          textAnchor: "start", dx: 5, fontSize: 10, fill: "#334155",
+          pointerEvents: "none"
+        }),
+        Plot.ruleX([0], {pointerEvents: "none"})
+      ]
+    });
+    chartHost.replaceChildren(withBarTooltips(
+      plot, rankingShown, "adrd-ranking-bars",
+      d => `${d.county} County · Rank ${d.rank} of ${rankRows.length}\n${metricChoice}: ${fmtRate(d.rate)} per 1,000 person-years\nPerson-years: ${fmtCount(d.personYears)}`,
+      chooseCounty
+    ));
+    rangeLabel.textContent = `Showing ${start + 1}–${start + rankingShown.length} of ${orderedRows.length} counties with available rates`;
+    previous.disabled = page === 0;
+    next.disabled = page === pageCount - 1;
+    pageSelect.value = String(page);
+    const selected = selectedIndex < 0 ? null : orderedRows[selectedIndex];
+    const selectionNote = selected
+      ? `Selected: ${selected.county} · rank ${selected.rank} of ${rankRows.length}.`
+      : `Selected: ${countyChoice} · rate unavailable.`;
+    note.textContent = `${selectionNote} Rank 1 = highest rate among counties matching the filters.`;
+  }
+  function goToPage(index) {
+    page = Math.max(0, Math.min(pageCount - 1, index));
+    countyRankingMemory.page = page;
+    drawPage();
+  }
+  previous.addEventListener("click", () => goToPage(page - 1));
+  next.addEventListener("click", () => goToPage(page + 1));
+  pageSelect.addEventListener("change", () => goToPage(Number(pageSelect.value)));
+  drawPage();
+  return root;
+}
+```
+
+### Column {width="45%"}
+
+```{ojs}
+//| title: "County utilization profile · relative to Tennessee"
+//| padding: 8px
+{
+  // Dimensionless county/Tennessee rate ratios enable comparison across
+  // services that have different underlying units (visits, stays, days).
+  if (!eligibleCountyNames.length) return html`<p style="padding:16px;color:#566477">Select a region and rurality combination containing at least one county.</p>`;
+  const maxRatio = d3.max(profileAvailable, d => d.ratio) ?? 1;
+  const maxX = Math.max(1.65, maxRatio * 1.12);
+  const profileLabels = profileRows.map(d => d.service);
+  const selectedSteel = getComputedStyle(document.documentElement).getPropertyValue("--crhr-steel-blue").trim();
+  const mediumSteel = getComputedStyle(document.documentElement).getPropertyValue("--crhr-medium-steel-blue").trim();
+  const plot = Plot.plot({
+    width: 710,
+    height: 388,
+    marginTop: 19,
+    marginBottom: 46,
+    marginLeft: 182,
+    marginRight: 46,
+    style: {maxWidth: "100%", height: "auto", fontSize: "11px"},
+    x: {
+      label: "County / Tennessee utilization rate",
+      domain: [0, maxX], grid: true, nice: false,
+      tickFormat: d => d.toFixed(1) + "×"
+    },
+    y: {label: null, domain: profileLabels},
+    marks: [
+      // Highlight the row corresponding to the selected map/ranking measure.
+      Plot.ruleY(profileRows.filter(d => d.selected), {
+        y: "service", stroke: selectedSteel, strokeOpacity: 0.10,
+        strokeWidth: 28
+      }),
+      Plot.ruleX([1], {stroke: "#64748b", strokeWidth: 1.7,
+                       strokeDasharray: "5 4"}),
+      // A short in-chart label makes the dashed benchmark unambiguous.
+      Plot.text([{ratio: 1, service: profileLabels[0], label: "Tennessee = 1.0×"}], {
+        x: "ratio", y: "service", text: "label", dy: -23,
+        textAnchor: "middle", fontSize: 10, fill: "#526276",
+        pointerEvents: "none"
+      }),
+      Plot.dot(profileAvailable, {
+        x: "ratio", y: "service",
+        r: 6.5,
+        fill: d => d.selected ? selectedSteel : mediumSteel,
+        stroke: "white", strokeWidth: 1.2,
+        className: "adrd-profile-points", pointerEvents: "none"
+      }),
+      Plot.text(profileUnavailable, {
+        x: maxX * 0.04, y: "service", text: () => "Unavailable",
+        textAnchor: "start", fontSize: 10, fill: "#8994a5"
+      })
+    ]
+  });
+
+  // A single transparent SVG hit area avoids depending on the SVG element
+  // structure emitted by Observable Plot (which varies between mark versions).
+  // Use the chart's *actual* x and y scales to detect nearby plotted points.
+  // This also works when the responsive SVG is scaled down in Safari.
+  const root = html`<div style="position:relative;width:100%"></div>`;
+  const tip = html`<div class="adrd-bar-tooltip" role="tooltip"></div>`;
+  root.append(plot, tip);
+
+  const svg = plot.tagName.toLowerCase() === "svg" ? plot : plot.querySelector("svg");
+  const xScale = plot.scale("x");
+  const yScale = plot.scale("y");
+  const hitArea = document.createElementNS("http://www.w3.org/2000/svg", "rect");
+  hitArea.setAttribute("x", "182");
+  hitArea.setAttribute("y", "19");
+  hitArea.setAttribute("width", String(710 - 182 - 46));
+  hitArea.setAttribute("height", String(388 - 19 - 46));
+  hitArea.setAttribute("fill", "transparent");
+  hitArea.setAttribute("pointer-events", "all");
+  hitArea.setAttribute("aria-hidden", "true");
+  svg.appendChild(hitArea);
+
+  // The nearest point is eligible only within 22 SVG units. This preserves
+  // the expected behavior of a dot tooltip instead of hovering entire rows.
+  const points = profileAvailable.map(d => ({
+    ...d, x: xScale.apply(d.ratio), y: yScale.apply(d.service)
+  }));
+  let activePoint = null;
+  const hideTip = () => { tip.style.display = "none"; activePoint = null; };
+  const moveTip = event => {
+    const bounds = root.getBoundingClientRect();
+    const x = event.clientX - bounds.left;
+    const y = event.clientY - bounds.top;
+    const w = tip.offsetWidth, h = tip.offsetHeight;
+    tip.style.left = `${Math.max(8, Math.min(x + 14, bounds.width - w - 8))}px`;
+    const above = y - h - 12;
+    tip.style.top = `${Math.max(8, Math.min(
+      above >= 8 ? above : y + 16,
+      bounds.height - h - 8
+    ))}px`;
+  };
+  hitArea.addEventListener("pointermove", event => {
+    // Convert client pixels back to the SVG's user coordinates, not CSS pixels.
+    const box = svg.getBoundingClientRect();
+    if (!box.width || !box.height) return;
+    const x = (event.clientX - box.left) * 710 / box.width;
+    const y = (event.clientY - box.top) * 388 / box.height;
+    let nearest = null, bestDistance = 22 * 22;
+    for (const d of points) {
+      const distance = (x - d.x) ** 2 + (y - d.y) ** 2;
+      if (distance < bestDistance) {
+        nearest = d;
+        bestDistance = distance;
+      }
+    }
+    if (!nearest) { hideTip(); return; }
+    if (nearest !== activePoint) {
+      activePoint = nearest;
+      tip.textContent = `${nearest.service} · ${statusChoice}\n` +
+        `${countyChoice}: ${fmtRate(nearest.countyRate)} per 1,000 PY\n` +
+        `Tennessee: ${fmtRate(nearest.stateRate)} per 1,000 PY\n` +
+        `County / Tennessee: ${fmtRatio(nearest.ratio)}\n` +
+        `${countyChoice} person-years: ${fmtCount(nearest.countyPersonYears)}\n` +
+        `Tennessee person-years: ${fmtCount(nearest.statePersonYears)}`;
+      tip.style.display = "block";
+    }
+    moveTip(event);
+  });
+  hitArea.addEventListener("pointerleave", hideTip);
+
+  const note = html`<div style="padding:3px 12px 6px;color:#566477;font:11px/1.5 system-ui,sans-serif"></div>`;
+  note.textContent = `${profileAvailable.length} of ${profileRows.length} services available · Highlighted: ${metricChoice}`;
+  root.append(note);
+  return root;
+}
+```
+
+## Row {.flow}
+
+```{ojs}
+//| title: "Published counts and data availability"
+//| padding: 12px
+//| fill: false
+{
+  const panel = html`<section id="adrd-availability" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:12px 24px;align-items:start;font:13px system-ui,sans-serif;">
+    <div>
+      <p style="margin:0 0 8px;"><strong>${mapAvailability.available} of ${mapAvailability.eligible} selected counties</strong> have a publishable ${metricChoice.toLowerCase()} rate for <strong>${statusChoice}</strong>.</p>
+      <p style="margin:0 0 8px;color:#566477;">${mapAvailability.suppressed} county rates are suppressed / unavailable in matching rows; ${mapAvailability.absent} counties have no matching published row. ${mapAvailability.excluded} counties are outside the selected geography.</p>
+      <p style="margin:0;color:#566477;font-size:12px;">Tennessee reference rates are statewide and respect demographic filters only. “All” uses published aggregate strata; unavailable rates are not zero.</p>
+    </div>
+    <div class="county-details"></div>
+  </section>`;
+  const table = Inputs.table(comparison.map(d => ({
+    "Geography": d.area,
+    "ADRD status": d.status,
+    "Person-years": d.exists ? fmtCount(d.personYears) : "No stratum",
+    "Count / units": d.exists ? fmtCount(d.events) : "No stratum",
+    "Rate / 1,000 PY": d.exists ? fmtRate(d.rate) : "No stratum"
+  })), {rows: 4});
+  panel.querySelector(".county-details").appendChild(table);
+  return panel;
+}
+```
+
+# About the data
+
+The underlying workbook contains **published aggregate strata**, including
+**overlapping** `All` categories. This dashboard retrieves the matching
+published row for each selection. It does **not** sum across those overlapping
+strata.
+
+For each county, a single consistent region/rurality coding is retained to
+avoid duplicate geographic observations. The map joins 2024 U.S. Census Bureau
+cartographic county boundaries to the data by **five-digit county FIPS code**.
+The boundary GeoJSON is cached on the first render and embedded into the HTML.
+
+Utilization rates are calculated as **count or units / person-years × 1,000**.
+These are event or service-use rates, not percentages. They can exceed 1,000
+because an individual may have more than one event in a year.
+
+**Gray on the map means no publishable rate** for the selected combination,
+including suppressed cells and rows not present in the published extract. A gray
+county does **not** represent a rate of zero. The new **county utilization profile** displays county-to-Tennessee rate ratios
+across all nine service measures for the selected ADRD status and demographic
+stratum. The utilization-measure filter affects the other charts, but only
+highlights the corresponding service in this profile. A ratio of 1.0 indicates
+the same utilization rate as Tennessee; missing or suppressed inputs are shown
+as unavailable rather than zero. The counts, rates, and rate ratios are
+**descriptive and unadjusted**; differences should not be interpreted as causal.
